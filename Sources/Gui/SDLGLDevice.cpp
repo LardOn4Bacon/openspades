@@ -385,6 +385,10 @@ namespace spades {
 				case FramebufferSRGB: type = GL_FRAMEBUFFER_SRGB; break;
 				default: SPInvalidEnum("state", state);
 			}
+			// GL_TEXTURE_2D is a fixed-function enable. Core profile rejects it
+			// with INVALID_ENUM. Sampling is controlled by the shader.
+			if (type == GL_TEXTURE_2D && IsCoreProfile())
+				return;
 			if (b)
 				glEnable(type);
 			else
