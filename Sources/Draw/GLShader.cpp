@@ -92,7 +92,11 @@ namespace spades {
 				             "#define texture2DProj textureProj\n"
 				             "#define shadow2D(s,c) vec4(texture(s,c))\n";
 				rewritten += extensions;
-				if (shaderType == FragmentShader) {
+				// Only the compilation unit that writes gl_FragColor declares
+				// the output. Helper units redeclare it otherwise, which a
+				// strict linker treats as a second fragment output.
+				if (shaderType == FragmentShader &&
+				    body.find("gl_FragColor") != std::string::npos) {
 					rewritten += "out vec4 spadesFragColor;\n"
 					             "#define gl_FragColor spadesFragColor\n";
 				}
