@@ -156,6 +156,20 @@ namespace spades {
 				else
 					dx = 0;
 			}
+			static bool leftTrigger = false;
+			static bool rightTrigger = false;
+			auto menuTrigger = [&](SDL_GameControllerAxis axis, const char *name, const char *key,
+			                       bool &was) {
+				bool now = AxisValue(pad, axis) > 0.55f;
+				if (now == was)
+					return;
+				was = now;
+				SPLog("Menu gamepad %s %s -> %s", name, now ? "down" : "up", now ? key : "none");
+				if (now)
+					view.KeyEvent(key, true);
+			};
+			menuTrigger(SDL_CONTROLLER_AXIS_TRIGGERLEFT, "LeftTrigger", "PadUp", leftTrigger);
+			menuTrigger(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, "RightTrigger", "PadDown", rightTrigger);
 			if (dx == 0 && dy == 0) {
 				navX = 0;
 				navY = 0;
@@ -244,14 +258,24 @@ namespace spades {
 			if (!view.NeedsAbsoluteMouseCoordinate())
 				return;
 
-			if (!down)
-				return;
+			const char *action = nullptr;
 			switch (event.cbutton.button) {
-				case SDL_CONTROLLER_BUTTON_A: view.KeyEvent("PadAccept", true); break;
-				case SDL_CONTROLLER_BUTTON_B: view.KeyEvent("PadBack", true); break;
-				case SDL_CONTROLLER_BUTTON_START: view.KeyEvent("Escape", true); break;
+				case SDL_CONTROLLER_BUTTON_A:
+				case SDL_CONTROLLER_BUTTON_X:
+				case SDL_CONTROLLER_BUTTON_LEFTSTICK: action = "PadAccept"; break;
+				case SDL_CONTROLLER_BUTTON_B:
+				case SDL_CONTROLLER_BUTTON_Y:
+				case SDL_CONTROLLER_BUTTON_BACK:
+				case SDL_CONTROLLER_BUTTON_START:
+				case SDL_CONTROLLER_BUTTON_RIGHTSTICK: action = "PadBack"; break;
+				case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: action = "PadUp"; break;
+				case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: action = "PadDown"; break;
 				default: break;
 			}
+			SPLog("Menu gamepad button %s (sdl %d) %s -> %s", token, event.cbutton.button,
+			      down ? "down" : "up", action != nullptr ? action : "none");
+			if (down && action != nullptr)
+				view.KeyEvent(action, true);
 		}
 
 		void GamepadInput::Update(View &view, float dt) {

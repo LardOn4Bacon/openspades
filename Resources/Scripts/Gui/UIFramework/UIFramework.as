@@ -381,10 +381,10 @@ namespace spades {
                 if (padFocus !is null and not(padFocus.IsVisible and padFocus.IsEnabled))
                     SetPadFocus(null);
                 if (key == "PadBack") {
-                    if (ActiveElement !is null) {
+                    // A focused field used to swallow the press, so B looked
+                    // dead. Leave the field and back out of the screen.
+                    if (ActiveElement !is null)
                         @ActiveElement = null;
-                        return;
-                    }
                     RootElement.HotKey("Escape");
                     return;
                 }
