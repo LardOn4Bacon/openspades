@@ -22,6 +22,9 @@
 #include "MainScreenHelper.h"
 #include <Client/Client.h>
 #include <Client/Fonts.h>
+#include <Client/SceneDefinition.h>
+#include <Draw/GLRenderer.h>
+#include <Draw/IGLDevice.h>
 #include <Core/Exception.h>
 #include <Core/Strings.h>
 #include <ScriptBindings/Config.h>
@@ -284,10 +287,36 @@ namespace spades {
 					static bool recreated = false;
 					if (!recreated) {
 						recreated = true;
-						SPLog("Test recreate renderer");
-						renderer->Shutdown();
-						renderer->Init();
-						RestoreRenderer();
+						// Build a second renderer on the same context, draw one
+						// scene, and destroy it. That is the startup-window
+						// teardown the device hits before the main screen keeps
+						// drawing. Shutting down the live renderer would drop
+						// the images the script still holds.
+						auto *live = dynamic_cast<draw::GLRenderer *>(&*renderer);
+						if (live) {
+							SPLog("Test recreate renderer");
+							Handle<draw::GLRenderer> extra = Handle<draw::GLRenderer>::New(
+							  Handle<draw::IGLDevice>(live->GetGLDevice()));
+							extra->Init();
+							client::SceneDefinition def;
+							def.viewportLeft = 0;
+							def.viewportTop = 0;
+							def.viewportWidth = static_cast<int>(live->ScreenWidth());
+							def.viewportHeight = static_cast<int>(live->ScreenHeight());
+							def.fovX = 1.2f;
+							def.fovY = 0.8f;
+							def.viewOrigin = MakeVector3(256.f, 256.f, 30.f);
+							def.viewAxis[0] = MakeVector3(1.f, 0.f, 0.f);
+							def.viewAxis[1] = MakeVector3(0.f, 0.f, 1.f);
+							def.viewAxis[2] = MakeVector3(0.f, -1.f, 0.f);
+							def.zNear = 0.05f;
+							def.zFar = 130.f;
+							def.skipWorld = true;
+							extra->StartScene(def);
+							extra->EndScene();
+							extra->FrameDone();
+							extra->Flip();
+						}
 					}
 				}
 				const char *clearMap = std::getenv("OPENSPADES_CLEAR_MAP");
