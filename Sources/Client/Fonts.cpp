@@ -90,6 +90,7 @@ namespace spades {
 			guiFont = Handle<ngclient::FTFont>::New(
 			            renderer, GlobalFontInfo::GetInstance().guiFontSet, 16.f, 20.f)
 			            .Cast<IFont>();
+			SPLog("Font manager ready");
 		}
 
 		FontManager::~FontManager() {}

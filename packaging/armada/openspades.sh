@@ -27,6 +27,36 @@ if [ ! -f "$RES/SPConfig.cfg" ] && [ -f "$ROOT/user-config.cfg" ]; then
 	echo "Edit that file while OpenSpades is closed to change the player name or name presets."
 fi
 
+# A launch with no display used to save r_renderer=sw. Put gl back unless
+# OPENSPADES_RENDERER is set (for example OPENSPADES_RENDERER=sw).
+renderer=${OPENSPADES_RENDERER:-gl}
+if [ -f "$RES/SPConfig.cfg" ] && grep -q '^r_renderer:' "$RES/SPConfig.cfg"; then
+	tmp=$(mktemp)
+	sed "s/^r_renderer:.*/r_renderer: $renderer/" "$RES/SPConfig.cfg" >"$tmp"
+	mv "$tmp" "$RES/SPConfig.cfg"
+else
+	printf 'r_renderer: %s\n' "$renderer" >>"$RES/SPConfig.cfg"
+fi
+
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+	uid=$(id -u)
+	runtime="/run/user/$uid"
+	if [ -S "$runtime/wayland-0" ]; then
+		export XDG_RUNTIME_DIR="$runtime"
+		export WAYLAND_DISPLAY=wayland-0
+		echo "No display was set. Using $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+	else
+		echo "OpenSpades needs a Wayland or X11 display." >&2
+		echo "Start it from Desktop Mode or Game Mode." >&2
+		echo "An SSH shell has neither WAYLAND_DISPLAY nor DISPLAY, and $runtime/wayland-0 was not found." >&2
+		exit 1
+	fi
+fi
+
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -z "${SDL_VIDEODRIVER:-}" ]; then
+	export SDL_VIDEODRIVER=wayland
+fi
+
 need_paks=0
 if [ ! -f "$RES/pak000-Nonfree.pak" ] || [ ! -f "$RES/font-unifont.pak" ]; then
 	need_paks=1
@@ -78,4 +108,6 @@ Categories=Game;ActionGame;
 EOF
 
 export LD_LIBRARY_PATH="$ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+echo "Renderer: $renderer"
+echo "SDL_VIDEODRIVER: ${SDL_VIDEODRIVER:-unset}"
 exec "$ROOT/bin/openspades" "$@"

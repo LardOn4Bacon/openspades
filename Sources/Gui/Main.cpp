@@ -38,6 +38,7 @@
 #include <Client/Fonts.h>
 #include <Client/GameMap.h>
 #include <Core/ConcurrentDispatch.h>
+#include <Core/CrashHandler.h>
 #include <Core/CpuID.h>
 #include <Core/Debug.h>
 #include <Core/DirectoryFileSystem.h>
@@ -312,6 +313,8 @@ static std::string GetSDLPrefPath(const char *applicationName) {
 int main(int argc, char **argv) {
 #ifdef WIN32
 	SetUnhandledExceptionFilter(UnhandledExceptionProc);
+#else
+	spades::InstallCrashHandler();
 #endif
 
 	for (int i = 1; i < argc;) {
@@ -469,6 +472,9 @@ int main(int argc, char **argv) {
 		  new spades::DirectoryFileSystem(spades::g_userResourceDirectory, true));
 
 #endif
+
+		spades::SetCrashLogPath(
+		  (spades::g_userResourceDirectory + "/SystemMessages.log").c_str());
 
 		// start log output to SystemMessages.log
 		try {

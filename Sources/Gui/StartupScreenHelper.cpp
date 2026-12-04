@@ -226,17 +226,22 @@ namespace spades {
 			if (icon == nullptr) {
 				std::string msg = SDL_GetError();
 				SPLog("Failed to load icon: %s", msg.c_str());
-			} else {
+			} else if (window != nullptr) {
 				SDL_SetWindowIcon(window, icon);
+				SDL_FreeSurface(icon);
+			} else {
 				SDL_FreeSurface(icon);
 			}
 #endif
 
-			if (!context) {
-				// OpenGL initialization failed!
+			// A missing display fails here, before any GL call. That must not
+			// be stored as "the driver cannot do OpenGL".
+			const bool createdGLContext = context != nullptr;
 
+			if (!context) {
 				std::string err = SDL_GetError();
 				SPLog("SDL_SetVideoMode failed: %s", err.c_str());
+				SPLog("No OpenGL context was created. Leaving r_renderer unchanged.");
 
 				AddReport("OpenGL-capable graphics accelerator is unavailable.",
 				          MakeVector4(1.f, 0.5f, 0.5f, 1.f));
@@ -244,7 +249,7 @@ namespace spades {
 				AddReport();
 
 				AddReport("OpenGL/SDL couldn't be initialized.");
-				AddReport("Falling back to the software renderer.");
+				AddReport("The renderer setting was not changed.");
 
 				AddReport();
 				AddReport("Message from SDL:", MakeVector4(1.f, 1.f, 1.f, 0.7f));
@@ -650,10 +655,14 @@ namespace spades {
 				SPLog("SDL Capability Query Window finalized");
 			}
 
-			SPLog("OpenGL driver is OpenSpades capable: %s", capable ? "YES" : "NO");
+			if (!createdGLContext) {
+				SPLog("OpenGL driver was not queried.");
+			} else {
+				SPLog("OpenGL driver is OpenSpades capable: %s", capable ? "YES" : "NO");
+			}
 
-			openGLCapable = capable;
-			if (!openGLCapable) {
+			openGLCapable = createdGLContext && capable;
+			if (createdGLContext && !capable) {
 				if (spades::EqualsIgnoringCase(r_renderer, "gl")) {
 					SPLog("Switched to software renderer");
 					r_renderer = "sw";

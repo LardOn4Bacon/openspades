@@ -17,7 +17,67 @@ dnf install -y --setopt=install_weak_deps=False \
 	freetype-devel opus-devel opusfile-devel \
 	libjpeg-turbo-devel \
 	libXext-devel libXinerama-devel libXft-devel \
+	wayland-devel wayland-protocols-devel libxkbcommon-devel libdecor-devel \
+	libdrm-devel mesa-libgbm-devel mesa-libEGL-devel \
+	pulseaudio-libs-devel alsa-lib-devel \
 	ImageMagick zip unzip patchelf binutils file which curl ca-certificates
+
+# Fedora 44's SDL2 package is sdl2-compat. It dlopens SDL3 and does not
+# contain the Wayland or KMSDRM drivers. Build SDL 2.32 with both.
+sdl_ver=2.32.10
+curl -fL --retry 3 -o /tmp/SDL2.tar.gz \
+	"https://github.com/libsdl-org/SDL/releases/download/release-${sdl_ver}/SDL2-${sdl_ver}.tar.gz"
+rm -rf "/tmp/SDL2-${sdl_ver}" /tmp/sdl2-build
+tar -xzf /tmp/SDL2.tar.gz -C /tmp
+cmake -S "/tmp/SDL2-${sdl_ver}" -B /tmp/sdl2-build \
+	-DCMAKE_BUILD_TYPE=Release \
+	-DCMAKE_INSTALL_PREFIX=/usr/local \
+	-DSDL_SHARED=ON \
+	-DSDL_STATIC=OFF \
+	-DSDL_TEST=OFF \
+	-DSDL_TESTS=OFF \
+	-DSDL_WAYLAND=ON \
+	-DSDL_KMSDRM=ON \
+	-DSDL_X11=ON \
+	-DSDL_OPENGL=ON \
+	-DSDL_OPENGLES=ON \
+	-DSDL_VULKAN=OFF \
+	-DSDL_PIPEWIRE=OFF \
+	-DSDL_PULSEAUDIO=ON \
+	-DSDL_ALSA=ON \
+	-DSDL_JACK=OFF
+cmake --build /tmp/sdl2-build -j"$(nproc)"
+cmake --install /tmp/sdl2-build
+export SDL2DIR=/usr/local
+export CMAKE_PREFIX_PATH=/usr/local
+export PKG_CONFIG_PATH="/usr/local/lib64/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
+cat >/tmp/sdl-drivers.c <<'EOF'
+#include <SDL.h>
+#include <stdio.h>
+#include <string.h>
+int main(void) {
+	int n = SDL_GetNumVideoDrivers();
+	int wayland = 0, kms = 0;
+	for (int i = 0; i < n; i++) {
+		const char *name = SDL_GetVideoDriver(i);
+		puts(name);
+		if (strcmp(name, "wayland") == 0)
+			wayland = 1;
+		if (strcmp(name, "KMSDRM") == 0)
+			kms = 1;
+	}
+	return wayland && kms ? 0 : 1;
+}
+EOF
+gcc -o /tmp/sdl-drivers /tmp/sdl-drivers.c \
+	-I/usr/local/include/SDL2 -L/usr/local/lib64 -Wl,-rpath,/usr/local/lib64 -lSDL2
+echo "SDL 2.32 video drivers:"
+/tmp/sdl-drivers
+if strings /usr/local/lib64/libSDL2-2.0.so.0 | grep -q 'Failed loading SDL3'; then
+	echo "Installed SDL is still sdl2-compat." >&2
+	exit 1
+fi
 
 if ! command -v convert >/dev/null 2>&1 && command -v magick >/dev/null 2>&1; then
 	printf '#!/bin/sh\nexec magick "$@"\n' >/usr/local/bin/convert
@@ -33,6 +93,7 @@ cd "$src"
 
 cmake -S . -B build \
 	-DCMAKE_BUILD_TYPE=Release \
+	-DCMAKE_PREFIX_PATH=/usr/local \
 	-DCMAKE_POSITION_INDEPENDENT_CODE=ON \
 	-DOPENSPADES_NONFREE_RESOURCES=OFF \
 	-DOPENSPADES_YSR=OFF \
@@ -46,6 +107,15 @@ if [ ! -x build/bin/openspades-as-smoke ]; then
 fi
 echo "Running AngelScript smoke test"
 ./build/bin/openspades-as-smoke
+
+link_txt=$(find build -path '*OpenSpades.dir/link.txt' | head -1)
+if [ -z "$link_txt" ] || ! grep -q '/usr/local/lib64/libSDL2' "$link_txt"; then
+	echo "OpenSpades was not linked to /usr/local SDL 2.32." >&2
+	if [ -n "$link_txt" ]; then
+		grep SDL2 "$link_txt" >&2 || true
+	fi
+	exit 1
+fi
 
 cmake --install build --prefix /tmp/os-install
 
@@ -162,6 +232,10 @@ if find "$stage/lib" -type l | grep -q .; then
 fi
 if [ ! -f "$stage/lib/libGLEW.so.2.2" ] || [ -L "$stage/lib/libGLEW.so.2.2" ]; then
 	echo "libGLEW.so.2.2 was not bundled as a real file." >&2
+	exit 1
+fi
+if strings "$stage/lib/libSDL2-2.0.so.0" | grep -q 'Failed loading SDL3'; then
+	echo "The staged SDL2 is sdl2-compat, which has no Wayland or KMSDRM driver." >&2
 	exit 1
 fi
 

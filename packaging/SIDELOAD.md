@@ -53,9 +53,13 @@ Before the first launch, edit `~/OpenSpades/user-config.cfg` if you want a diffe
 
 ## 5. First launch (Desktop Mode)
 
+Launch from Desktop Mode or Game Mode, not from an SSH shell that has no display. If `WAYLAND_DISPLAY` and `DISPLAY` are both unset, the launcher uses `/run/user/<uid>/wayland-0` when that socket exists. Otherwise it prints an error and does not start, so a missing display cannot switch the saved renderer to software.
+
 ```sh
 ~/OpenSpades/openspades.sh
 ```
+
+The launcher writes `r_renderer: gl` into `SPConfig.cfg` on every start. To keep the software renderer, launch with `OPENSPADES_RENDERER=sw`. When `WAYLAND_DISPLAY` is set and `SDL_VIDEODRIVER` is not, the launcher selects SDL's Wayland driver.
 
 The script needs the network once, to fetch the official paks into `~/.local/share/openspades/Resources/`. It also writes a desktop entry at `~/.local/share/applications/openspades-armada.desktop`. After that, OpenSpades shows up in the Plasma menu.
 

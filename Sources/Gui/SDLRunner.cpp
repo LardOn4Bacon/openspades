@@ -486,6 +486,7 @@ namespace spades {
 					std::string msg = SDL_GetError();
 					SPRaise("Failed to create graphics window: %s", msg.c_str());
 				}
+				SPLog("SDL video driver: %s", SDL_GetCurrentVideoDriver());
 
 #ifdef __APPLE__
 #elif __unix

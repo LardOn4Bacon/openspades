@@ -16,11 +16,11 @@ fi
 # Fedora's SDL2 is sdl2-compat, which dlopens SDL3. Armada installs
 # sdl2-compat, so the device has SDL3. It is not a DT_NEEDED entry.
 dnf install -y --setopt=install_weak_deps=False \
-	mesa-libGL mesa-libEGL libglvnd-opengl \
+	mesa-libGL mesa-libEGL libglvnd-opengl mesa-libgbm libdrm \
 	SDL3 \
 	libXext libX11 libXrandr libXcursor libXfixes libXi \
-	libxkbcommon libwayland-client libwayland-cursor \
-	alsa-lib binutils
+	libxkbcommon libwayland-client libwayland-cursor libdecor \
+	alsa-lib pulseaudio-libs binutils
 
 if rpm -q glew >/dev/null 2>&1; then
 	echo "The check image installed glew. It must resolve GLEW from the archive." >&2

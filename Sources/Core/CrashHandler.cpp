@@ -1,0 +1,94 @@
+/*
+ Copyright (c) 2026 OpenSpades contributors
+
+ This file is part of OpenSpades.
+
+ OpenSpades is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ */
+
+#include "CrashHandler.h"
+
+#include <csignal>
+#include <cstring>
+#include <signal.h>
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <execinfo.h>
+#include <fcntl.h>
+#include <unistd.h>
+#define OPENSPADES_HAS_CRASH_HANDLER 1
+#endif
+
+namespace spades {
+#ifdef OPENSPADES_HAS_CRASH_HANDLER
+	static char crashLogPath[768];
+
+	static void WriteAll(int fd, const char *data, size_t length) {
+		while (length > 0) {
+			ssize_t wrote = write(fd, data, length);
+			if (wrote < 0)
+				return;
+			data += wrote;
+			length -= static_cast<size_t>(wrote);
+		}
+	}
+
+	static void WriteCrash(int fd, int sig, void *const *frames, int count) {
+		const char *name = "signal";
+		if (sig == SIGSEGV)
+			name = "SIGSEGV";
+		else if (sig == SIGABRT)
+			name = "SIGABRT";
+		else if (sig == SIGBUS)
+			name = "SIGBUS";
+		WriteAll(fd, "\n[!] Fatal signal ", 18);
+		WriteAll(fd, name, strlen(name));
+		WriteAll(fd, "\n", 1);
+		if (count > 0)
+			backtrace_symbols_fd(frames, count, fd);
+		WriteAll(fd, "\n", 1);
+	}
+
+	static void HandleCrash(int sig) {
+		void *frames[64];
+		int count = backtrace(frames, 64);
+		WriteCrash(STDERR_FILENO, sig, frames, count);
+		if (crashLogPath[0] != '\0') {
+			int fd = open(crashLogPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
+			if (fd >= 0) {
+				WriteCrash(fd, sig, frames, count);
+				fsync(fd);
+				close(fd);
+			}
+		}
+		signal(sig, SIG_DFL);
+		raise(sig);
+	}
+
+	void InstallCrashHandler() {
+		struct sigaction action;
+		memset(&action, 0, sizeof(action));
+		action.sa_handler = HandleCrash;
+		sigemptyset(&action.sa_mask);
+		sigaction(SIGSEGV, &action, nullptr);
+		sigaction(SIGABRT, &action, nullptr);
+		sigaction(SIGBUS, &action, nullptr);
+	}
+
+	void SetCrashLogPath(const char *path) {
+		crashLogPath[0] = '\0';
+		if (path == nullptr || path[0] == '\0')
+			return;
+		size_t i = 0;
+		for (; path[i] != '\0' && i + 1 < sizeof(crashLogPath); i++)
+			crashLogPath[i] = path[i];
+		crashLogPath[i] = '\0';
+	}
+#else
+	void InstallCrashHandler() {}
+	void SetCrashLogPath(const char *) {}
+#endif
+}
