@@ -13,8 +13,11 @@ fi
 
 # libOpenGL.so.0 is libglvnd-opengl. mesa-libGL pulls libglvnd-glx
 # (libGLX.so.0) and not that package.
+# Fedora's SDL2 is sdl2-compat, which dlopens SDL3. Armada installs
+# sdl2-compat, so the device has SDL3. It is not a DT_NEEDED entry.
 dnf install -y --setopt=install_weak_deps=False \
 	mesa-libGL mesa-libEGL libglvnd-opengl \
+	SDL3 \
 	libXext libX11 libXrandr libXcursor libXfixes libXi \
 	libxkbcommon libwayland-client libwayland-cursor \
 	alsa-lib binutils
