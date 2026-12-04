@@ -112,11 +112,13 @@ namespace spades {
             ClientChatWindow wnd(this, true);
             @ActiveUI = wnd;
             @manager.ActiveElement = wnd.field;
+            wnd.field.ArmSystemTextInput();
         }
         void EnterGlobalChatWindow() {
             ClientChatWindow wnd(this, false);
             @ActiveUI = wnd;
             @manager.ActiveElement = wnd.field;
+            wnd.field.ArmSystemTextInput();
         }
         void EnterCommandWindow() {
             ClientChatWindow wnd(this, true);
@@ -125,6 +127,7 @@ namespace spades {
             wnd.UpdateState();
             @ActiveUI = wnd;
             @manager.ActiveElement = wnd.field;
+            wnd.field.ArmSystemTextInput();
         }
         void CloseUI() { @ActiveUI = null; }
 

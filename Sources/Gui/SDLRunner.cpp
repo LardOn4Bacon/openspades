@@ -288,6 +288,15 @@ namespace spades {
 						SDL_StopTextInput();
 					}
 					editing = ed;
+					{
+						bool active = SDL_IsTextInputActive() == SDL_TRUE;
+						static int loggedActive = -1;
+						int now = active ? 1 : 0;
+						if (now != loggedActive) {
+							loggedActive = now;
+							SPLog("SDL text input active: %s", active ? "yes" : "no");
+						}
+					}
 					if (editing) {
 						AABB2 rt = view->GetTextInputRect();
 						SDL_Rect srt;
@@ -435,6 +444,13 @@ namespace spades {
 
 		void SDLRunner::Run(int width, int height) {
 			SPADES_MARK_FUNCTION();
+			// The hint must be set before text input is activated. It asks SDL not
+			// to show an on-screen keyboard while text input is on. Plasma
+			// Wayland still opens its keyboard when SDL_StartTextInput enables
+			// text-input-v3, so text input stays off until a field is opened.
+			SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
+			SPLog("SDL_ENABLE_SCREEN_KEYBOARD=0 (set before text input; Wayland "
+			      "still follows SDL_StartTextInput)");
 			SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
 			try {
 
@@ -530,6 +546,11 @@ namespace spades {
 				SPLog("SDL video driver: %s", SDL_GetCurrentVideoDriver());
 				std::fprintf(stderr, "SDL video driver: %s\n", SDL_GetCurrentVideoDriver());
 				std::fflush(stderr);
+				// SDL enables text input when the window is created. That alone
+				// raises the Plasma on-screen keyboard before any field is used.
+				SDL_StopTextInput();
+				SPLog("SDL text input active: %s",
+				      SDL_IsTextInputActive() == SDL_TRUE ? "yes" : "no");
 
 #ifdef __APPLE__
 #elif __unix

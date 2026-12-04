@@ -46,7 +46,7 @@ run_ui() {
 	# driver accepts the defaults.
 	# The main screen opens OpenAL. This container has no sound device, so
 	# the null driver keeps the frame loop and the GC running.
-	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
+	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\n' \
 		"$renderer" >"$home/openspades/Resources/SPConfig.cfg"
 
 	log="/tmp/openspades-ui-$name.txt"
@@ -102,6 +102,14 @@ run_ui() {
 	fi
 	if ! grep -F 'Starting Client Loop' "$log"; then
 		echo "$name run did not reach the client frame loop." >&2
+		exit 1
+	fi
+	if grep -F 'SDL text input active: yes' "$log" "$msg"; then
+		echo "$name run turned on SDL text input with no field activated." >&2
+		exit 1
+	fi
+	if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
+		echo "$name run did not record SDL text input as inactive." >&2
 		exit 1
 	fi
 	if [ "$code" -ne 124 ]; then
@@ -191,6 +199,14 @@ if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log"
 	grep -F 'Error while linking a program' "$log" "$msg" ||
 	grep -F 'is not a program object' "$log" "$msg"; then
 	echo "menu-connect run produced a GL error or an incomplete framebuffer." >&2
+	exit 1
+fi
+if grep -F 'SDL text input active: yes' "$log" "$msg"; then
+	echo "menu-connect run turned on SDL text input with no field activated." >&2
+	exit 1
+fi
+if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
+	echo "menu-connect run did not record SDL text input as inactive." >&2
 	exit 1
 fi
 echo "Menu connect UI check passed."
@@ -437,6 +453,14 @@ if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log"
 	grep -F 'Error while linking a program' "$log" "$msg" ||
 	grep -F 'is not a program object' "$log" "$msg"; then
 	echo "wayland run produced a GL error or an incomplete framebuffer." >&2
+	exit 1
+fi
+if grep -F 'SDL text input active: yes' "$log" "$msg"; then
+	echo "Wayland run turned on SDL text input with no field activated." >&2
+	exit 1
+fi
+if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
+	echo "Wayland run did not record SDL text input as inactive." >&2
 	exit 1
 fi
 echo "Wayland UI check passed."

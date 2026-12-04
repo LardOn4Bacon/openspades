@@ -267,12 +267,16 @@ namespace spades {
 
             bool AcceptsTextInput {
                 get {
-                    if (ActiveElement is null) {
+                    UIElement @e = ActiveElement;
+                    if (e is null) {
                         EditingText = "";
                         EditingStart = 0;
                         EditingLength = 0;
+                        return false;
                     }
-                    return ActiveElement !is null;
+                    // Focus from a screen change must not enable SDL text input.
+                    // That is what raises the Plasma on-screen keyboard.
+                    return e.WantsSystemTextInput;
                 }
             }
 
@@ -996,6 +1000,12 @@ namespace spades {
             }
             bool GamepadScroll(int delta) { return false; }
             void OnGamepadFocus(bool focused) {}
+
+            // True only after the user opens this control to type (click or
+            // gamepad A). Programmatic focus leaves this false.
+            bool WantsSystemTextInput {
+                get { return false; }
+            }
 
             void KeyPress(string text) {}
 
