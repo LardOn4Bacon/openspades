@@ -378,11 +378,11 @@ namespace spades {
         private void CheckServerList() {
             if (helper.PollServerListState()) {
                 MainScreenServerItem @[] @list = helper.GetServerList("", false);
-                if (list is null or list.length == 0) {
-                    // failed.
-                    // FIXME: show error message?
+                string queryMessage = helper.GetServerListQueryMessage();
+                if (queryMessage.length > 0 or list is null or list.length == 0) {
                     loaded = false;
                     loading = false;
+                    errorView.Detail = queryMessage;
                     errorView.Visible = true;
                     loadingView.Visible = false;
                     @serverList.Model = spades::ui::ListViewModel(); // empty

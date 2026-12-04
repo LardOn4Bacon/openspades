@@ -36,7 +36,7 @@
 #include <Gui/PackageUpdateManager.h>
 #include <OpenSpades.h>
 
-DEFINE_SPADES_SETTING(cl_serverListUrl, "http://services.buildandshoot.com/serverlist.json");
+DEFINE_SPADES_SETTING(cl_serverListUrl, "https://services.buildandshoot.com/serverlist.json");
 
 namespace spades {
 	namespace {
@@ -121,17 +121,25 @@ namespace spades {
 				Json::Value root;
 				auto resp = stmp::make_unique<MainScreenServerList>();
 
-				if (reader.parse(buffer, root, false)) {
-					for (Json::Value::iterator it = root.begin(); it != root.end(); ++it) {
-						Json::Value &obj = *it;
-						std::unique_ptr<ServerItem> srv{ServerItem::Create(obj)};
-						if (srv) {
-							resp->list.emplace_back(
-							  new MainScreenServerItem(
-							    srv.get(), owner->favorites.count(srv->GetAddress()) >= 1),
-							  false);
-						}
+				if (!reader.parse(buffer, root, false) || !root.isArray()) {
+					resp->message =
+					  "The server list response was not a JSON array. Quick Connect still works.";
+					ReturnResult(std::move(resp));
+					return;
+				}
+
+				for (Json::Value::iterator it = root.begin(); it != root.end(); ++it) {
+					Json::Value &obj = *it;
+					std::unique_ptr<ServerItem> srv{ServerItem::Create(obj)};
+					if (srv) {
+						resp->list.emplace_back(
+						  new MainScreenServerItem(srv.get(),
+						                           owner->favorites.count(srv->GetAddress()) >= 1),
+						  false);
 					}
+				}
+				if (resp->list.empty()) {
+					resp->message = "The server list is empty. Quick Connect still works.";
 				}
 
 				ReturnResult(std::move(resp));
@@ -158,12 +166,23 @@ namespace spades {
 						curl_easy_setopt(cHandle.get(), CURLOPT_LOW_SPEED_TIME, 30l);
 						curl_easy_setopt(cHandle.get(), CURLOPT_LOW_SPEED_LIMIT, 15l);
 						curl_easy_setopt(cHandle.get(), CURLOPT_CONNECTTIMEOUT, 30l);
+						curl_easy_setopt(cHandle.get(), CURLOPT_FOLLOWLOCATION, 1l);
+						curl_easy_setopt(cHandle.get(), CURLOPT_MAXREDIRS, 5l);
+						curl_easy_setopt(cHandle.get(), CURLOPT_NOSIGNAL, 1l);
 						auto reqret = curl_easy_perform(cHandle.get());
-						if (CURLE_OK == reqret) {
-							ProcessResponse();
-						} else {
-							SPRaise("HTTP request error (%s).", curl_easy_strerror(reqret));
+						if (CURLE_OK != reqret) {
+							SPRaise("Could not download the server list (%s). Quick Connect still "
+							        "works.",
+							        curl_easy_strerror(reqret));
 						}
+						long httpCode = 0;
+						curl_easy_getinfo(cHandle.get(), CURLINFO_RESPONSE_CODE, &httpCode);
+						if (httpCode < 200 || httpCode >= 300) {
+							SPRaise("Server list request failed (HTTP %ld). Quick Connect still "
+							        "works.",
+							        httpCode);
+						}
+						ProcessResponse();
 					} else {
 						SPRaise("Failed to create cURL object.");
 					}

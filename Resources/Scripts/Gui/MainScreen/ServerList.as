@@ -159,18 +159,23 @@ namespace spades {
     }
 
     class MainScreenServerListErrorView : spades::ui::UIElement {
+        string Detail;
         MainScreenServerListErrorView(spades::ui::UIManager @manager) { super(manager); }
         void Render() {
             Renderer @renderer = Manager.Renderer;
             Vector2 pos = ScreenPosition;
             Vector2 size = Size;
             Font @font = this.Font;
-            string text = _Tr("MainScreen", "Failed to fetch the server list.");
+            string text = _Tr("MainScreen", "Couldn't load the server list.");
             Vector2 txtSize = font.Measure(text);
-            Vector2 txtPos;
-            txtPos = pos + (size - txtSize) * 0.5f;
-
-            font.Draw(text, txtPos, 1.f, Vector4(1, 1, 1, 0.8));
+            font.Draw(text, pos + Vector2((size.x - txtSize.x) * 0.5f, size.y * 0.5f - 18.f), 1.f,
+                      Vector4(1, 1, 1, 0.9));
+            string hint = Detail.length == 0
+                              ? _Tr("MainScreen", "You can still use Quick Connect.")
+                              : Detail;
+            Vector2 hintSize = font.Measure(hint);
+            font.Draw(hint, pos + Vector2((size.x - hintSize.x) * 0.5f, size.y * 0.5f + 4.f), 1.f,
+                      Vector4(1, 1, 1, 0.7));
         }
     }
 
