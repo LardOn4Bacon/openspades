@@ -858,7 +858,9 @@
 			#undef STDCALL
 			#define STDCALL
 
-			#undef GNU_STYLE_VIRTUAL_METHOD
+			// aarch64 GCC stores a virtual method as a vtable offset with the
+			// low bit set, the same way x86_64 GCC does. Clearing this makes
+			// AngelScript call that offset as a function address.
 			#undef AS_NO_THISCALL_FUNCTOR_METHOD
 
 			#define HAS_128_BIT_PRIMITIVES

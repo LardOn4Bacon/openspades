@@ -84,6 +84,16 @@ struct Counter {
 
 std::string Shout(const std::string &text) { return text + "!"; }
 
+struct Shape {
+	virtual int Id() { return 1; }
+	virtual ~Shape() {}
+};
+struct Circle : Shape {
+	int Id() override { return 7; }
+};
+Circle g_circle;
+Shape *CirclePtr() { return &g_circle; }
+
 int RunScript(asIScriptEngine *engine) {
 	const char *code = R"AS(
         int Main() {
@@ -106,6 +116,9 @@ int RunScript(asIScriptEngine *engine) {
                 return 7;
             if (Shout("menu") != "menu!")
                 return 8;
+            Shape@ shape = CirclePtr();
+            if (shape.Id() != 7)
+                return 9;
             return 0;
         }
         int Add(int a, int b) { return a + b; }
@@ -210,6 +223,9 @@ int main() {
 	                                  asCALL_THISCALL);
 	r |= engine->RegisterGlobalFunction("string Shout(const string &in)", asFUNCTION(Shout),
 	                                    asCALL_CDECL);
+	r |= engine->RegisterObjectType("Shape", 0, asOBJ_REF | asOBJ_NOCOUNT);
+	r |= engine->RegisterObjectMethod("Shape", "int Id()", asMETHOD(Shape, Id), asCALL_THISCALL);
+	r |= engine->RegisterGlobalFunction("Shape@ CirclePtr()", asFUNCTION(CirclePtr), asCALL_CDECL);
 	if (r < 0) {
 		Fail("registration");
 		engine->ShutDownAndRelease();
