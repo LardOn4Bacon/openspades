@@ -223,12 +223,15 @@ if ! grep -F 'Creating Relective Shadow Maps Renderer' "$log" "$msg"; then
 	echo "connect run did not build the radiosity renderer." >&2
 	exit 1
 fi
-if grep -F 'Unhandled exception' "$log" || { [ -f "$msg" ] && grep -F 'Unhandled exception' "$msg"; }; then
-	echo "connect run hit an unhandled exception." >&2
+# Nothing is listening, so the client throws "Disconnected: Unknown Reason"
+# after the map has been drawn. A GL failure while building or drawing that
+# map is the regression.
+if grep -F 'GL error' "$log" "$msg"; then
+	echo "connect run hit a GL error while drawing the loaded map." >&2
 	exit 1
 fi
-if grep -F 'Error while running a game client' "$log" "$msg"; then
-	echo "connect run failed while drawing the loaded map." >&2
+if grep -F 'Disabling r_radiosity' "$log" "$msg" || grep -F 'Disabling water' "$log" "$msg"; then
+	echo "connect run had to disable a renderer while loading the map." >&2
 	exit 1
 fi
 if ! grep -F 'GC cycle finished' "$log" "$msg"; then
