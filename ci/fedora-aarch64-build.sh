@@ -161,4 +161,5 @@ EOF
 mkdir -p /out
 tar -C "$stage" -czf /out/openspades-fedora44-aarch64.tar.gz .
 echo "Wrote /out/openspades-fedora44-aarch64.tar.gz"
-tar -tzf /out/openspades-fedora44-aarch64.tar.gz | head -40
+# head closes the pipe early. With pipefail that is exit 141 even after a good archive.
+tar -tzf /out/openspades-fedora44-aarch64.tar.gz | head -40 || true
