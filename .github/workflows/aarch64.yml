@@ -34,6 +34,14 @@ jobs:
           echo "Artifact has no non-free paks."
           tar -tzf "$archive" | head -80
 
+      - name: Link check in a clean Fedora 44 container
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/src:ro \
+            -v "$GITHUB_WORKSPACE/dist":/out:ro \
+            fedora:44 \
+            bash /src/ci/fedora-aarch64-ldd-check.sh
+
       - name: Upload Fedora 44 aarch64 package
         uses: actions/upload-artifact@v4
         with:

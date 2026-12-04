@@ -1,41 +1,45 @@
 # Sideload OpenSpades on a Retroid Pocket 6 running Armada
 
-The downloadable build is the GitHub Actions artifact `openspades-fedora44-aarch64` from the sideload packaging pull request (the tip of the stack). It is a `.tar.gz` built on Fedora 44 aarch64. It does not contain `pak000-Nonfree.pak` or `font-unifont.pak`. The launcher downloads those from the official `yvt/openspades-paks` release `r33` the first time it runs.
+The downloadable build is the GitHub Actions artifact `openspades-fedora44-aarch64` from the tip of the stack. It is built on Fedora 44 aarch64. It does not contain `pak000-Nonfree.pak` or `font-unifont.pak`. The launcher downloads those from the official `yvt/openspades-paks` release `r33` the first time it runs. Shared libraries the image does not provide, including GLEW, are real files in `lib/` next to `bin/`. Nothing needs `dnf`.
 
-This has not been run on the device. The steps below match Armada as measured on 2026-12-03: user `armada`, Game Mode is Gamescope, Desktop Mode is KDE Plasma, controller input goes through InputPlumber.
+The first device launch, from a tree extracted into `~`, failed with `libGLEW.so.2.2: cannot open shared object file`. That archive stored soname symlinks without their targets. This revision copies the real libraries and sets RPATH to `$ORIGIN/../lib`. It has still not been played through on the Pocket.
+
+Armada as measured on 2026-12-03: user `armada`, home `/var/home/armada`, Game Mode is Gamescope, Desktop Mode is KDE Plasma, controller input goes through InputPlumber. The image is immutable Fedora 44 bootc.
 
 ## 1. Download the archive
 
-On a computer, open the pull request's Actions run and download `openspades-fedora44-aarch64`. The file inside the zip GitHub adds around the artifact is `openspades-fedora44-aarch64.tar.gz`.
+On a computer, open the pull request's Actions run and download `openspades-fedora44-aarch64`. GitHub wraps it in a zip. Unzip that. The file inside may be `openspades-fedora44-aarch64.tar.gz`, or a plain `.tar` if the download path already decompressed it.
 
 ## 2. Copy it to the Pocket
 
-Use either path.
+SSH and USB file transfer are both under Quick Access Menu > Decky > Armada Control > Settings.
 
 ### SSH
 
-1. On the Pocket, open Armada Tools and enable SSH.
+1. On the Pocket, open Quick Access Menu > Decky > Armada Control > Settings and enable SSH.
 2. From the computer, replace `<pocket-ip>` with the address shown on the device:
 
 ```sh
-scp openspades-fedora44-aarch64.tar.gz armada@<pocket-ip>:~/
+scp openspades-fedora44-aarch64.tar* armada@<pocket-ip>:~/
 ```
 
 The SSH user is `armada`.
 
 ### USB
 
-1. On the Pocket, open Decky and then Armada Control.
-2. Use its USB file transfer and copy `openspades-fedora44-aarch64.tar.gz` into the `armada` home directory.
+1. On the Pocket, open Quick Access Menu > Decky > Armada Control > Settings.
+2. Use its USB file transfer and copy the `.tar` or `.tar.gz` into the `armada` home directory.
 
 ## 3. Unpack
 
-In Desktop Mode, open Konsole, or use the SSH session:
+In Desktop Mode, open Konsole, or use the SSH session. `tar -xf` autodetects gzip, so the same command works for a `.tar.gz` and for a plain `.tar`. Extract into `~/OpenSpades`, not into `~`. An extract into `~` scatters `bin/` and `lib/` across the home directory (`/var/home/armada/bin/openspades`), which is the layout that failed.
 
 ```sh
 mkdir -p "$HOME/OpenSpades"
-tar -xzf "$HOME/openspades-fedora44-aarch64.tar.gz" -C "$HOME/OpenSpades"
+tar -xf "$HOME"/openspades-fedora44-aarch64.tar* -C "$HOME/OpenSpades"
 ```
+
+If a previous attempt left `~/bin/openspades`, do not launch that copy. The new tree is `~/OpenSpades`.
 
 ## 4. Player name and presets
 
@@ -61,14 +65,14 @@ If the pak download fails, the game still starts and Quick Connect still works. 
 
 1. In Desktop Mode, open Steam.
 2. Games, Add a Non-Steam Game to My Library, Browse.
-3. Select `/home/armada/OpenSpades/openspades.sh`.
+3. Select `/var/home/armada/OpenSpades/openspades.sh` (`$HOME/OpenSpades/openspades.sh`).
 4. Return to Game Mode and launch that shortcut.
 
 Steam and Gamescope were not exercised from this repository. If the shortcut does not start, launch `openspades.sh` from Desktop Mode first and confirm the paks downloaded.
 
 ## 7. Controller profile
 
-In Armada Control, set InputPlumber's emulation to Xbox 360 or Xbox Series before testing the gamepad. The client speaks SDL's GameController API. Menu navigation does not depend on the in-game binding config. In-game buttons are config values; see `CONTROLS.md` in this tree once that packaging revision is included.
+In Quick Access Menu > Decky > Armada Control, set InputPlumber's emulation to Xbox 360 or Xbox Series before testing the gamepad. The client speaks SDL's GameController API. Menu navigation does not depend on the in-game binding config. In-game buttons are config values; see `CONTROLS.md` in this tree once that packaging revision is included.
 
 ## What to try
 

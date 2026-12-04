@@ -3,8 +3,19 @@
 # Fetches the official non-free paks on first run. They are not shipped in the archive.
 set -u
 
-ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+# The archive root is this script's directory, including when it is started
+# from somewhere else or after the tree is moved. $0 is the path used to
+# launch the script, so extraction into ~/OpenSpades or any other folder works.
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$ROOT"
+
+if [ ! -x "$ROOT/bin/openspades" ] || [ ! -f "$ROOT/lib/libGLEW.so.2.2" ]; then
+	echo "This launcher must sit next to bin/ and lib/ from the same archive." >&2
+	echo "Extract the whole archive into one directory (for example ~/OpenSpades)" >&2
+	echo "and run $ROOT/openspades.sh. A previous extract into ~ leaves a broken" >&2
+	echo "copy at ~/bin/openspades; do not launch that one." >&2
+	exit 1
+fi
 
 PREF="${XDG_DATA_HOME:-$HOME/.local/share}/openspades"
 RES="$PREF/Resources"
