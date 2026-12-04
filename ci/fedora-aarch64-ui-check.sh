@@ -42,7 +42,8 @@ run_ui() {
 	mkdir -p "$home/openspades/Resources"
 	cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 	cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-	printf 'r_renderer: %s\ncl_showStartupWindow: 0\n' "$renderer" \
+	# llvmpipe rejects vsync. The device driver accepts the default.
+	printf 'r_renderer: %s\nr_vsync: 0\ncl_showStartupWindow: 0\n' "$renderer" \
 		>"$home/openspades/Resources/SPConfig.cfg"
 
 	log="/tmp/openspades-ui-$name.txt"
