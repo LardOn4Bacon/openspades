@@ -367,6 +367,20 @@ namespace spades {
 			} catch (const std::exception &ex) {
 				SPLog("Failed to open netlog file '%s' (%s)", fn2.c_str(), ex.what());
 			}
+
+			const char *testMap = std::getenv("OPENSPADES_LOAD_MAP");
+			if (testMap != nullptr && testMap[0] != '\0') {
+				try {
+					SPLog("Test load map %s", testMap);
+					std::unique_ptr<IStream> stream(FileManager::OpenForReading(testMap));
+					Handle<GameMap> gameMap(GameMap::Load(stream.get()), false);
+					renderer->SetGameMap(gameMap);
+					SPLog("Test map loaded (%d x %d x %d)", gameMap->Width(), gameMap->Height(),
+					      gameMap->Depth());
+				} catch (const std::exception &ex) {
+					SPLog("Test map load failed: %s", ex.what());
+				}
+			}
 		}
 
 		void Client::RunFrame(float dt) {

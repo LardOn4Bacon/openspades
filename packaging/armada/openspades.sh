@@ -50,6 +50,21 @@ set_cfg r_renderer "$renderer"
 set_cfg r_fullscreen "$fullscreen"
 set_cfg r_videoWidth "$video_width"
 set_cfg r_videoHeight "$video_height"
+# FD740's GL 4.6 core profile rejects the radiosity 3D-texture upload and
+# then the next framebuffer attach throws. These effects also allocate
+# hundreds of megabytes. Keep the handheld on the path the menu already runs.
+set_cfg r_radiosity 0
+set_cfg r_ssao 0
+set_cfg r_softParticles 1
+set_cfg r_hdr 0
+set_cfg r_highPrec 0
+set_cfg r_depthOfField 0
+set_cfg r_depthPrepass 0
+set_cfg r_temporalAA 0
+set_cfg r_cameraBlur 0
+set_cfg r_multisamples 0
+set_cfg r_fogShadow 0
+set_cfg r_mapSoftShadow 0
 
 # An SSH shell has none of the desktop session's variables. Plasma keeps
 # them on plasmashell and kwin. Copy the ones this launch did not set.

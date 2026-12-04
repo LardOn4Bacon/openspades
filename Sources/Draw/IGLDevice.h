@@ -177,6 +177,7 @@ namespace spades {
 				RGB16F,
 				RGBA16F,
 				R16F,
+				RG16F,
 				RGB5,
 				RGB5A1,
 				RGB8,

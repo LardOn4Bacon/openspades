@@ -640,7 +640,10 @@ namespace spades {
 
 		void GLWaterRenderer::Render() {
 			SPADES_MARK_FUNCTION();
+			if (disabled)
+				return;
 
+			try {
 			GLProfiler::Context profiler(renderer.GetGLProfiler(), "Render");
 
 			if (occlusionQuery == 0 && settings.r_occlusionQuery)
@@ -830,6 +833,11 @@ namespace spades {
 				device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMinFilter,
 				                    IGLDevice::Linear);
 			}
+			} catch (const std::exception &ex) {
+				disabled = true;
+				settings.r_water = 0;
+				SPLog("Disabling water after a framebuffer failure: %s", ex.what());
+			}
 		}
 
 		static uint32_t LinearlizeColor(uint32_t v) {
@@ -844,6 +852,8 @@ namespace spades {
 
 		void GLWaterRenderer::Update(float dt) {
 			SPADES_MARK_FUNCTION();
+			if (disabled)
+				return;
 			GLProfiler::Context profiler(renderer.GetGLProfiler(), "Update");
 
 			// update wavetank simulation

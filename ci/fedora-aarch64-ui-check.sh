@@ -179,7 +179,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_radiosity: 1\nr_water: 2\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-connect.txt
 set +e
@@ -192,6 +192,7 @@ xvfb-run -a -s '-screen 0 1280x720x24' \
 	GALLIUM_DRIVER=llvmpipe \
 	OPENSPADES_SKIP_STARTUP=1 \
 	OPENSPADES_FORCE_GC=1 \
+	OPENSPADES_LOAD_MAP=Maps/Title.vxl \
 	timeout 40 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
 code=$?
 set -e
@@ -208,6 +209,26 @@ if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$
 fi
 if ! grep -F 'Connecting to ' "$log" "$msg"; then
 	echo "connect run did not start a connection." >&2
+	exit 1
+fi
+if ! grep -F 'Test map loaded' "$log" "$msg"; then
+	echo "connect run did not load a map." >&2
+	exit 1
+fi
+if ! grep -F 'Creating Ray-traced Ambient Occlusion Renderer' "$log" "$msg"; then
+	echo "connect run did not build the ambient occlusion renderer." >&2
+	exit 1
+fi
+if ! grep -F 'Creating Relective Shadow Maps Renderer' "$log" "$msg"; then
+	echo "connect run did not build the radiosity renderer." >&2
+	exit 1
+fi
+if grep -F 'Unhandled exception' "$log" || { [ -f "$msg" ] && grep -F 'Unhandled exception' "$msg"; }; then
+	echo "connect run hit an unhandled exception." >&2
+	exit 1
+fi
+if grep -F 'Error while running a game client' "$log" "$msg"; then
+	echo "connect run failed while drawing the loaded map." >&2
 	exit 1
 fi
 if ! grep -F 'GC cycle finished' "$log" "$msg"; then

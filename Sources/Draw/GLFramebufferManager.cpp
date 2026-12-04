@@ -218,9 +218,13 @@ namespace spades {
 						SPLog("RGB10A2/HDR disabled");
 						SPRaise("jump to catch(...)");
 					}
-					dev.TexImage2D(
-					  IGLDevice::Texture2D, 0, useHdr ? IGLDevice::RGBA16F : IGLDevice::RGB10A2,
-					  renderWidth, renderHeight, 0, IGLDevice::RGBA, IGLDevice::UnsignedByte, NULL);
+					// UNSIGNED_BYTE is not a legal type for RGB10_A2 or RGBA16F.
+					dev.TexImage2D(IGLDevice::Texture2D, 0,
+					               useHdr ? IGLDevice::RGBA16F : IGLDevice::RGB10A2, renderWidth,
+					               renderHeight, 0, IGLDevice::RGBA,
+					               useHdr ? IGLDevice::FloatType
+					                      : IGLDevice::UnsignedInt2101010Rev,
+					               NULL);
 					SPLog("Color Buffer Allocated");
 					dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
 					                 IGLDevice::Linear);
@@ -634,10 +638,17 @@ namespace spades {
 			// no buffer is free!
 			IGLDevice::Enum ifmt = iFormat;
 
+			IGLDevice::Enum uploadFormat = IGLDevice::RGBA;
+			IGLDevice::Enum uploadType = IGLDevice::UnsignedByte;
+			if (ifmt == IGLDevice::RGB10A2)
+				uploadType = IGLDevice::UnsignedInt2101010Rev;
+			else if (ifmt == IGLDevice::RGBA16F || ifmt == IGLDevice::RGB16F ||
+			         ifmt == IGLDevice::RG16F || ifmt == IGLDevice::R16F)
+				uploadType = IGLDevice::FloatType;
 			IGLDevice::UInteger tex = device.GenTexture();
 			device.BindTexture(IGLDevice::Texture2D, tex);
-			device.TexImage2D(IGLDevice::Texture2D, 0, ifmt, w, h, 0, IGLDevice::Red,
-			                  IGLDevice::UnsignedByte, NULL);
+			device.TexImage2D(IGLDevice::Texture2D, 0, ifmt, w, h, 0, uploadFormat, uploadType,
+			                  NULL);
 			SPLog("Texture allocated.");
 			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
 			                    IGLDevice::Linear);

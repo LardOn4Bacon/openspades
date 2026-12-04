@@ -167,7 +167,13 @@ namespace spades {
 			}
 
 			SPLog("GLRenderer initializing for 3D rendering");
-			shadowMapRenderer = GLShadowMapShader::CreateShadowMapRenderer(*this);
+			try {
+				shadowMapRenderer = GLShadowMapShader::CreateShadowMapRenderer(*this);
+			} catch (const std::exception &ex) {
+				SPLog("Disabling model shadows: %s", ex.what());
+				shadowMapRenderer.reset();
+				settings.r_modelShadows = 0;
+			}
 			modelManager = new GLModelManager(*this);
 			if ((int)settings.r_softParticles >= 2)
 				spriteRenderer = new GLSoftLitSpriteRenderer(*this);
@@ -355,13 +361,28 @@ namespace spades {
 				SPLog("Creating Minimap Renderer");
 				flatMapRenderer = new GLFlatMapRenderer(*this, *newMap);
 				SPLog("Creating Water Renderer");
-				waterRenderer.reset(new GLWaterRenderer(*this, newMap.get_pointer()));
+				try {
+					waterRenderer.reset(new GLWaterRenderer(*this, newMap.get_pointer()));
+				} catch (const std::exception &ex) {
+					SPLog("Disabling water: %s", ex.what());
+					waterRenderer.reset();
+					settings.r_water = 0;
+				}
 
 				if (settings.r_radiosity) {
-					SPLog("Creating Ray-traced Ambient Occlusion Renderer");
-					ambientShadowRenderer = new GLAmbientShadowRenderer(*this, *newMap);
-					SPLog("Creating Relective Shadow Maps Renderer");
-					radiosityRenderer = new GLRadiosityRenderer(*this, newMap.get_pointer());
+					try {
+						SPLog("Creating Ray-traced Ambient Occlusion Renderer");
+						ambientShadowRenderer = new GLAmbientShadowRenderer(*this, *newMap);
+						SPLog("Creating Relective Shadow Maps Renderer");
+						radiosityRenderer = new GLRadiosityRenderer(*this, newMap.get_pointer());
+					} catch (const std::exception &ex) {
+						SPLog("Disabling r_radiosity: %s", ex.what());
+						delete ambientShadowRenderer;
+						ambientShadowRenderer = NULL;
+						delete radiosityRenderer;
+						radiosityRenderer = NULL;
+						settings.r_radiosity = 0;
+					}
 				} else {
 					SPLog("Radiosity is disabled");
 				}

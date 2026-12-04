@@ -49,11 +49,20 @@ namespace spades {
 
 #define CheckError()                                                                               \
 	do {                                                                                           \
-		GLenum err;                                                                                \
-		if (!r_ignoreGLErrors) {                                                                   \
-			err = glGetError();                                                                    \
-			if (err != GL_NO_ERROR)                                                                \
+		GLenum err = glGetError();                                                                 \
+		if (err != GL_NO_ERROR) {                                                                  \
+			if (!r_ignoreGLErrors)                                                                 \
 				ReportError(err, __LINE__, __PRETTY_FUNCTION__);                                   \
+			else {                                                                                 \
+				static int ignoredGlErrors = 0;                                                    \
+				if (ignoredGlErrors < 8) {                                                         \
+					++ignoredGlErrors;                                                             \
+					SPLog("Ignored GL error %s at %s:%d", ErrorToString(err).c_str(),              \
+					      __PRETTY_FUNCTION__, __LINE__);                                          \
+				}                                                                                  \
+				while (glGetError() != GL_NO_ERROR) {                                              \
+				}                                                                                  \
+			}                                                                                      \
 		}                                                                                          \
 	} while (0)
 
@@ -887,6 +896,7 @@ namespace spades {
 				case RGB16F: return GL_RGB16F;
 				case RGBA16F: return GL_RGBA16F;
 				case R16F: return GL_R16F;
+				case RG16F: return GL_RG16F;
 				case RGB5: return GL_RGB5;
 				case RGB5A1: return GL_RGB5_A1;
 				case RGB8: return GL_RGB8;
