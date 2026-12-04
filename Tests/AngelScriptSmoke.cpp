@@ -94,6 +94,36 @@ struct Circle : Shape {
 Circle g_circle;
 Shape *CirclePtr() { return &g_circle; }
 
+// A font held by a script object. AddRef and Release are virtual, matching
+// asCScriptObject. The GC calls those through CallObjectMethod. If that
+// call misses the vtable, a live script object is treated as garbage and
+// its ReleaseAllHandles drops the font.
+struct Font {
+	static int live;
+	int refs;
+	Font() : refs(1) { ++live; }
+	virtual ~Font() { --live; }
+	virtual void AddRef() { ++refs; }
+	virtual void Release() {
+		if (--refs == 0)
+			delete this;
+	}
+};
+
+int Font::live = 0;
+asIScriptEngine *g_engine = nullptr;
+
+Font *FontFactory() { return new Font(); }
+
+void ForceGC() {
+	// FULL_CYCLE alone detects and destroys. DESTROY_GARBAGE without
+	// DETECT_GARBAGE skips the cycle walk and only frees refcount-1 objects.
+	for (int i = 0; i < 4; ++i)
+		g_engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE | asGC_DESTROY_GARBAGE);
+}
+
+int FontLive() { return Font::live; }
+
 int RunScript(asIScriptEngine *engine) {
 	const char *code = R"AS(
         int Main() {
@@ -119,7 +149,38 @@ int RunScript(asIScriptEngine *engine) {
             Shape@ shape = CirclePtr();
             if (shape.Id() != 7)
                 return 9;
+
+            // A live script object holds a font. A second pair forms a cycle
+            // and is dropped. The GC must collect the cycle and leave the
+            // live font in place.
+            @g_kept = Font();
+            Holder@ holder = Holder();
+            @holder.font = g_kept;
+            ForceGC();
+            if (holder.font is null || g_kept is null)
+                return 20;
+            if (FontLive() != 1)
+                return 21;
+            if (MakeCycle() != 3)
+                return 22;
             return 0;
+        }
+        Font@ g_kept;
+        int MakeCycle() {
+            Link@ x = Link();
+            Link@ y = Link();
+            @x.font = Font();
+            @y.font = Font();
+            @x.next = y;
+            @y.next = x;
+            return FontLive();
+        }
+        class Holder {
+            Font@ font;
+        }
+        class Link {
+            Link@ next;
+            Font@ font;
         }
         int Add(int a, int b) { return a + b; }
         float AddF(float a, float b) { return a + b; }
@@ -149,11 +210,21 @@ int RunScript(asIScriptEngine *engine) {
 		return 1;
 	}
 	int codeResult = static_cast<int>(ctx->GetReturnDWord());
+	ctx->Release();
+	ctx = nullptr;
+	// Locals are gone. The global handle still owns one font. The cycle
+	// must be collected, and that collection must not take the live font.
+	ForceGC();
+	if (Font::live != 1) {
+		std::fprintf(stderr, "fonts still live after GC: %d\n", Font::live);
+		Fail("GC collected a live font or kept a dead cycle");
+	}
 	if (codeResult != 0) {
 		std::fprintf(stderr, "Main returned %d\n", codeResult);
 		Fail("native call mismatch");
 	}
 
+	ctx = engine->CreateContext();
 	fn = mod->GetFunctionByDecl("int Add(int, int)");
 	ctx->Prepare(fn);
 	ctx->SetArgDWord(0, 20);
@@ -169,7 +240,8 @@ int RunScript(asIScriptEngine *engine) {
 	    std::fabs(ctx->GetReturnFloat() - 3.75f) > 0.001f)
 		Fail("script float call from C++");
 
-	ctx->Release();
+	if (ctx)
+		ctx->Release();
 	return g_failures ? 1 : 0;
 }
 
@@ -226,6 +298,16 @@ int main() {
 	r |= engine->RegisterObjectType("Shape", 0, asOBJ_REF | asOBJ_NOCOUNT);
 	r |= engine->RegisterObjectMethod("Shape", "int Id()", asMETHOD(Shape, Id), asCALL_THISCALL);
 	r |= engine->RegisterGlobalFunction("Shape@ CirclePtr()", asFUNCTION(CirclePtr), asCALL_CDECL);
+	r |= engine->RegisterObjectType("Font", 0, asOBJ_REF);
+	r |= engine->RegisterObjectBehaviour("Font", asBEHAVE_FACTORY, "Font@ f()", asFUNCTION(FontFactory),
+	                                    asCALL_CDECL);
+	r |= engine->RegisterObjectBehaviour("Font", asBEHAVE_ADDREF, "void f()", asMETHOD(Font, AddRef),
+	                                    asCALL_THISCALL);
+	r |= engine->RegisterObjectBehaviour("Font", asBEHAVE_RELEASE, "void f()", asMETHOD(Font, Release),
+	                                    asCALL_THISCALL);
+	r |= engine->RegisterGlobalFunction("void ForceGC()", asFUNCTION(ForceGC), asCALL_CDECL);
+	r |= engine->RegisterGlobalFunction("int FontLive()", asFUNCTION(FontLive), asCALL_CDECL);
+	g_engine = engine;
 	if (r < 0) {
 		Fail("registration");
 		engine->ShutDownAndRelease();
