@@ -32,7 +32,7 @@ dnf install -y --setopt=install_weak_deps=False \
 	libXext libX11 libXrandr libXcursor libXfixes libXi \
 	libxkbcommon libwayland-client libwayland-cursor libdecor \
 	alsa-lib pulseaudio-libs \
-	xorg-x11-server-Xvfb weston curl unzip ca-certificates
+	xorg-x11-server-Xvfb weston curl unzip ca-certificates python3
 
 archive=/out/openspades-fedora44-aarch64.tar.gz
 test -f "$archive"
@@ -682,3 +682,129 @@ if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log"
 fi
 forbid_stale_images "$log" "$msg" "launcher"
 echo "Launcher UI check passed."
+
+# 1920x1080 controller screens. OPENSPADES_UI_BEFORE keeps the previous
+# focus box so the same tour saves a before image and an after image.
+check_png_size() {
+	local file=$1
+	python3 - "$file" <<'PY'
+import struct, sys
+path = sys.argv[1]
+data = open(path, "rb").read(24)
+if data[:8] != b"\x89PNG\r\n\x1a\n":
+    raise SystemExit(path + " is not a png")
+w, h = struct.unpack(">II", data[16:24])
+if (w, h) != (1920, 1080):
+    raise SystemExit("%s is %dx%d, expected 1920x1080" % (path, w, h))
+PY
+}
+
+run_ui_tour() {
+	local label=$1
+	local mode=$2
+	local shots=$3
+	local before=$4
+	local home="/tmp/ui-tour-$label"
+	rm -rf "$home"
+	mkdir -p "$home/openspades/Resources" "$shots"
+	cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+	cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1920\nr_videoHeight: 1080\ncl_showStartupWindow: %s\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 0\n' \
+		"$([ "$mode" = startup ] && echo 1 || echo 0)" \
+		>"$home/openspades/Resources/SPConfig.cfg"
+	local log="/tmp/openspades-ui-tour-$label.txt"
+	local -a extra=()
+	if [ "$mode" != startup ]; then
+		extra+=(OPENSPADES_SKIP_STARTUP=1)
+	fi
+	if [ "$mode" = world ]; then
+		extra+=(OPENSPADES_OFFLINE_WORLD=1 OPENSPADES_LOAD_MAP=Maps/Title.vxl)
+	fi
+	if [ "$before" = before ]; then
+		extra+=(OPENSPADES_UI_BEFORE=1)
+	fi
+	local -a args=()
+	if [ "$mode" = world ]; then
+		args+=('aos://127.0.0.1:32887')
+	fi
+	set +e
+	cd "$root"
+	xvfb-run -a -s '-screen 0 1920x1080x24' \
+		env XDG_DATA_HOME="$home" \
+		LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+		SDL_VIDEODRIVER=x11 \
+		LIBGL_ALWAYS_SOFTWARE=1 \
+		GALLIUM_DRIVER=llvmpipe \
+		OPENSPADES_UI_TOUR="$mode" \
+		OPENSPADES_UI_SHOTS="$shots" \
+		"${extra[@]}" \
+		timeout -k 20 240 "$root/bin/openspades" "${args[@]}" >"$log" 2>&1
+	local code=$?
+	set -e
+	echo "=== ui tour $label exit $code ==="
+	cat "$log"
+	local msg="$home/openspades/Resources/SystemMessages.log"
+	echo "=== ui tour $label SystemMessages.log ==="
+	if [ -f "$msg" ]; then
+		cat "$msg"
+	fi
+	if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+		echo "ui tour $label died on a signal." >&2
+		exit 1
+	fi
+	if grep -F 'Unhandled exception' "$log" || { [ -f "$msg" ] && grep -F 'Unhandled exception' "$msg"; }; then
+		echo "ui tour $label hit an unhandled exception." >&2
+		exit 1
+	fi
+	local -a logs=("$log")
+	if [ -f "$msg" ]; then
+		logs+=("$msg")
+	fi
+	if grep -F 'GL error Invalid' "${logs[@]}" || grep -F 'Ignored GL error' "${logs[@]}" ||
+		grep -F 'framebuffer is incomplete' "${logs[@]}" ||
+		grep -F 'Error while compiling a shader' "${logs[@]}" ||
+		grep -F 'Error while linking a program' "${logs[@]}" ||
+		grep -F 'is not a program object' "${logs[@]}"; then
+		echo "ui tour $label produced a GL error." >&2
+		exit 1
+	fi
+	if ! grep -F 'UI tour passed' "${logs[@]}"; then
+		echo "ui tour $label did not finish (exit $code)." >&2
+		exit 1
+	fi
+	if [ "$code" -ne 0 ]; then
+		echo "ui tour $label failed (exit $code)." >&2
+		exit 1
+	fi
+	forbid_stale_images "$log" "$msg" "ui tour $label"
+	local name
+	local expect
+	case "$mode" in
+		startup) expect="startup-graphics startup-audio" ;;
+		menu) expect="main-menu server-browser setup-game setup-controller" ;;
+		world) expect="limbo-team limbo-weapon scoreboard pause chat-log controller-test" ;;
+		*) echo "unknown tour mode $mode" >&2; exit 1 ;;
+	esac
+	for name in $expect; do
+		local file="$shots/$name.png"
+		if [ ! -s "$file" ]; then
+			echo "ui tour $label did not write $file" >&2
+			exit 1
+		fi
+		check_png_size "$file"
+		echo "ui tour $label shot $name.png"
+	done
+}
+
+if [ -d /shots ]; then
+	run_ui_tour before-startup startup /shots/before before
+	run_ui_tour before-menu menu /shots/before before
+	run_ui_tour before-world world /shots/before before
+	run_ui_tour after-startup startup /shots/after after
+	run_ui_tour after-menu menu /shots/after after
+	run_ui_tour after-world world /shots/after after
+	echo "1080p controller UI shots are in /shots/before and /shots/after."
+else
+	echo "OPENSPADES_UI_SHOTS mount /shots is missing; not capturing UI shots." >&2
+	exit 1
+fi

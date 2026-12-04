@@ -59,6 +59,7 @@
 #include "World.h"
 
 #include "NetClient.h"
+#include <Gui/ConsoleChrome.h>
 
 DEFINE_SPADES_SETTING(cg_hitIndicator, "1");
 DEFINE_SPADES_SETTING(cg_debugAim, "0");
@@ -847,6 +848,9 @@ namespace spades {
 
 			if (IsLimboViewActive())
 				limbo->Draw();
+			else if (gui::ConsoleChromeOn() && (scoreboardVisible || !p) &&
+			         scriptedUI && !scriptedUI->NeedsInput())
+				gui::DrawPromptBar(*renderer, fontManager->GetGuiFont(), "VIEW|Release to close");
 		}
 
 		void NoteMapDelaySplash(const Client *self);

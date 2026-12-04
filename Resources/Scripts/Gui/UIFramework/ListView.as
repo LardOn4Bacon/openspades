@@ -147,6 +147,15 @@ namespace spades {
                 return scrollBar.Value != before;
             }
 
+            // Bumpers page the list. GamepadPage stays false so a screen that
+            // also has tabs can use the bumpers for those tabs instead.
+            bool PageRows(int dir) {
+                int step = Max(1, NumVisibleRows - 1);
+                bool scrolled = GamepadScroll(dir > 0 ? step : -step);
+                bool moved = Manager.FocusStepIn(this, dir, step);
+                return scrolled or moved;
+            }
+
             void Reload() {
                 UnloadAll();
                 Layout();

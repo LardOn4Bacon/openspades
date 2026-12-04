@@ -28,6 +28,7 @@
 
 #include "Client.h"
 #include <Draw/GLRenderer.h>
+#include <Gui/ConsoleChrome.h>
 #include "Fonts.h"
 #include <Core/FileManager.h>
 #include <Core/IStream.h>
@@ -516,6 +517,64 @@ namespace spades {
 			}
 		}
 
+		namespace {
+			struct HandheldTourState {
+				int phase = 0;
+				int hold = 0;
+				int entered = -1;
+			};
+			HandheldTourState g_handheldTour;
+		} // namespace
+
+		void Client::PrepareHandheldTour() {
+			HandheldTourState &tour = g_handheldTour;
+			if (tour.entered != tour.phase) {
+				tour.entered = tour.phase;
+				if (tour.phase == 3)
+					scriptedUI->EnterClientMenu();
+				else if (tour.phase == 4)
+					scriptedUI->EnterChatLog();
+				else if (tour.phase == 5)
+					scriptedUI->EnterControllerTest();
+			}
+			if (tour.phase <= 2)
+				scriptedUI->CloseUI();
+			if (tour.phase == 0) {
+				inGameLimbo = true;
+				scoreboardVisible = false;
+				limbo->SetSelectedTeam(2);
+				limbo->SetFocusIndex(0);
+			} else if (tour.phase == 1) {
+				inGameLimbo = true;
+				scoreboardVisible = false;
+				limbo->SetSelectedTeam(0);
+				limbo->SetFocusIndex(4);
+			} else if (tour.phase == 2) {
+				inGameLimbo = false;
+				scoreboardVisible = true;
+			} else {
+				inGameLimbo = false;
+				scoreboardVisible = false;
+			}
+		}
+
+		void Client::FinishHandheldTour() {
+			HandheldTourState &tour = g_handheldTour;
+			static const char *names[] = {"limbo-team", "limbo-weapon", "scoreboard",
+			                              "pause",     "chat-log",     "controller-test"};
+			if (tour.phase >= 6) {
+				gui::RequestUiTourExit();
+				return;
+			}
+			if (++tour.hold < 2)
+				return;
+			tour.hold = 0;
+			gui::RequestUiShot(names[tour.phase]);
+			tour.phase++;
+			if (tour.phase >= 6)
+				gui::RequestUiTourExit();
+		}
+
 		void Client::RunFrame(float dt) {
 			SPADES_MARK_FUNCTION();
 
@@ -578,6 +637,9 @@ namespace spades {
 			} else {
 				renderer->SetFogColor(MakeVector3(0.f, 0.f, 0.f));
 			}
+
+			if (gui::UiTourMode() == "world" && world)
+				PrepareHandheldTour();
 
 			chatWindow->Update(dt);
 			killfeedWindow->Update(dt);
@@ -647,6 +709,8 @@ namespace spades {
 			scriptedUI->RunFrame(dt);
 			if (scriptedUI->WantsClientToBeClosed())
 				readyToClose = true;
+			if (gui::UiTourMode() == "world" && world)
+				FinishHandheldTour();
 
 			// reset all "delayed actions" (in case we forget to reset these)
 			hasDelayedReload = false;
@@ -762,9 +826,12 @@ namespace spades {
 
 			// Well done!
 			renderer->FrameDone();
+			gui::ConsumeUiShot(*renderer);
+			if (gui::UiTourShouldExit())
+				gui::UiTourComplete();
 			const char *offlineWorld = std::getenv("OPENSPADES_OFFLINE_WORLD");
 			if (world && offlineWorld != nullptr && offlineWorld[0] != '\0' &&
-			    offlineWorld[0] != '0') {
+			    offlineWorld[0] != '0' && gui::UiTourMode() != "world") {
 				static int offlineFrames = 0;
 				if (++offlineFrames == 2) {
 					Handle<Bitmap> shot = renderer->ReadBitmap();

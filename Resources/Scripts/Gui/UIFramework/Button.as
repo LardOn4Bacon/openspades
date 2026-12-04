@@ -187,18 +187,27 @@ namespace spades {
                 Vector2 pos = ScreenPosition;
                 Vector2 size = Size;
                 Image @img = renderer.RegisterImage("Gfx/White.tga");
-                if ((Pressed && Hover) || Toggled) {
-                    renderer.ColorNP = Vector4(1.f, 1.f, 1.f, 0.2f);
+                bool chrome = spades::ConsoleChromeOn();
+                if (Pressed && Hover) {
+                    renderer.ColorNP = chrome ? Vector4(1.f, 0.72f, 0.16f, 0.40f)
+                                              : Vector4(1.f, 1.f, 1.f, 0.2f);
                 } else if (Hover) {
-                    renderer.ColorNP = Vector4(1.f, 1.f, 1.f, 0.12f);
+                    renderer.ColorNP = chrome ? Vector4(1.f, 0.72f, 0.16f, 0.26f)
+                                              : Vector4(1.f, 1.f, 1.f, 0.12f);
+                } else if (Toggled) {
+                    renderer.ColorNP = Vector4(1.f, 1.f, 1.f, 0.2f);
                 } else {
                     renderer.ColorNP = Vector4(1.f, 1.f, 1.f, 0.07f);
                 }
                 renderer.DrawImage(img, AABB2(pos.x, pos.y, size.x, size.y));
-                if ((Pressed && Hover) || Toggled) {
-                    renderer.ColorNP = Vector4(1.f, 1.f, 1.f, 0.1f);
+                if (Pressed && Hover) {
+                    renderer.ColorNP = chrome ? Vector4(1.f, 0.78f, 0.2f, 0.55f)
+                                              : Vector4(1.f, 1.f, 1.f, 0.1f);
                 } else if (Hover) {
-                    renderer.ColorNP = Vector4(1.f, 1.f, 1.f, 0.07f);
+                    renderer.ColorNP = chrome ? Vector4(1.f, 0.78f, 0.2f, 0.35f)
+                                              : Vector4(1.f, 1.f, 1.f, 0.07f);
+                } else if (Toggled) {
+                    renderer.ColorNP = Vector4(1.f, 1.f, 1.f, 0.1f);
                 } else {
                     renderer.ColorNP = Vector4(1.f, 1.f, 1.f, 0.03f);
                 }
@@ -335,10 +344,15 @@ namespace spades {
                 Vector2 size = Size;
 
                 Vector4 color = Vector4(0.2f, 0.2f, 0.2f, 0.5f);
-                if (Toggled or(Pressed and Hover)) {
-                    color = Vector4(0.7f, 0.7f, 0.7f, 0.9f);
+                bool chrome = spades::ConsoleChromeOn();
+                if (Pressed and Hover) {
+                    color = chrome ? Vector4(0.95f, 0.62f, 0.12f, 0.95f)
+                                   : Vector4(0.7f, 0.7f, 0.7f, 0.9f);
                 } else if (Hover) {
-                    color = Vector4(0.4f, 0.4f, 0.4f, 0.7f);
+                    color = chrome ? Vector4(0.85f, 0.48f, 0.08f, 0.88f)
+                                   : Vector4(0.4f, 0.4f, 0.4f, 0.7f);
+                } else if (Toggled) {
+                    color = Vector4(0.7f, 0.7f, 0.7f, 0.9f);
                 }
                 if (!IsEnabled) {
                     color.w *= 0.5f;

@@ -43,7 +43,12 @@ namespace spades {
             ContentsWidth = 800.f;
             ContentsLeft = (Manager.Renderer.ScreenWidth - ContentsWidth) * 0.5f;
             ContentsHeight = 550.f;
-            ContentsTop = (Manager.Renderer.ScreenHeight - ContentsHeight) * 0.5f;
+            float bar = spades::ConsoleBarHeight(Manager.Renderer.ScreenHeight);
+            float maxHeight = Manager.Renderer.ScreenHeight - bar - 36.f;
+            if (ContentsHeight > maxHeight)
+                ContentsHeight = maxHeight;
+            ContentsTop = (Manager.Renderer.ScreenHeight - bar - ContentsHeight) * 0.5f;
+            PromptSpec = "A|Select;B|Back;LB|Tab;RB|Tab;DPAD|Move";
 
             {
                 spades::ui::Label label(Manager);
@@ -126,6 +131,27 @@ namespace spades {
             } else {
                 UIElement::HotKey(key);
             }
+        }
+
+        bool GamepadPage(int dir) {
+            int n = int(tabs.length);
+            if (n <= 0)
+                return false;
+            int next = SelectedTabIndex + dir;
+            if (next < 0)
+                next = n - 1;
+            if (next >= n)
+                next = 0;
+            TourSelectTab(next);
+            return true;
+        }
+
+        void TourSelectTab(int index) {
+            if (index < 0 or index >= int(tabs.length))
+                return;
+            SelectedTabIndex = index;
+            UpdateTabs();
+            Manager.FocusFirstIn(tabs[uint(index)].View);
         }
 
         void Render() {
@@ -977,6 +1003,7 @@ namespace spades {
             back.Bounds = AABB2(40.f, 40.f, 160.f, 30.f);
             @back.Activated = spades::ui::EventHandler(this.OnBack);
             AddChild(back);
+            PromptSpec = "A|Select;B|Back";
         }
 
         void OnBack(spades::ui::UIElement @) { RequestClose(); }

@@ -92,6 +92,8 @@ namespace spades {
         AABB2 GetTextInputRect() { return manager.TextInputRect; }
 
         void RunFrame(float dt) {
+            if (spades::UiTourMode() == "startup")
+                HandheldTourStartupBegin(this);
             renderer.ColorNP = Vector4(0.f, 0.f, 0.f, 1.f);
             renderer.DrawImage(renderer.RegisterImage("Gfx/White.tga"),
                                AABB2(0.f, 0.f, renderer.ScreenWidth, renderer.ScreenHeight));
@@ -115,10 +117,15 @@ namespace spades {
 
 			manager.RunFrame(dt);
             manager.Render();
+            if (spades::UiTourMode() == "startup")
+                HandheldTourStartupEnd(this);
         }
 
         void RunFrameLate(float dt) {
             renderer.FrameDone();
+            spades::ConsumeUiShot(renderer);
+            if (spades::UiTourMode() == "startup")
+                HandheldTourStartupLate();
             renderer.Flip();
         }
 

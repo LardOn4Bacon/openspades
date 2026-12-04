@@ -556,8 +556,8 @@ namespace spades {
 						case 1: action = "PadBack"; break;
 						case 2: action = "PadAccept"; break;
 						case 3: action = "PadBack"; break;
-						case 4: action = "PadUp"; break;
-						case 5: action = "PadDown"; break;
+						case 4: action = "PadPageUp"; break;
+						case 5: action = "PadPageDown"; break;
 						case 6: action = "PadBack"; break;
 						case 7: action = "PadBack"; break;
 						case 9: action = "PadAccept"; break;
@@ -648,8 +648,8 @@ namespace spades {
 					case SDL_CONTROLLER_BUTTON_BACK:
 					case SDL_CONTROLLER_BUTTON_START:
 					case SDL_CONTROLLER_BUTTON_RIGHTSTICK: action = "PadBack"; break;
-					case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: action = "PadUp"; break;
-					case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: action = "PadDown"; break;
+					case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: action = "PadPageUp"; break;
+					case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: action = "PadPageDown"; break;
 					default: break;
 				}
 				SPLog("Menu gamepad button %s (sdl %d) %s -> %s", token, event.cbutton.button,

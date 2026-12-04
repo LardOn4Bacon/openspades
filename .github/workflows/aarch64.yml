@@ -44,11 +44,21 @@ jobs:
 
       - name: UI check under Xvfb and llvmpipe
         run: |
+          mkdir -p ui-shots
           docker run --rm \
             -v "$GITHUB_WORKSPACE":/src:ro \
             -v "$GITHUB_WORKSPACE/dist":/out:ro \
+            -v "$GITHUB_WORKSPACE/ui-shots":/shots \
             fedora:44 \
             bash /src/ci/fedora-aarch64-ui-check.sh
+
+      - name: Upload 1920x1080 controller UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots-1920x1080
+          path: ui-shots/
+          if-no-files-found: ignore
 
       - name: Upload Fedora 44 aarch64 package
         uses: actions/upload-artifact@v4

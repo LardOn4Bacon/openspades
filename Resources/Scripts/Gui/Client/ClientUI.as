@@ -103,10 +103,19 @@ namespace spades {
                 manager.RootElement.AddChild(activeUI);
             }
             manager.KeyPanic();
+            if (spades::UiTourMode() == "world")
+                manager.FocusFirstIn(manager.RootElement);
         }
         spades::ui::UIElement @get_ActiveUI() { return activeUI; }
 
         void EnterClientMenu() { @ActiveUI = clientMenu; }
+
+        void EnterChatLog() {
+            @ActiveUI = chatLogWindow;
+            chatLogWindow.ScrollToEnd();
+        }
+
+        void EnterControllerTest() { clientMenu.TourControllerTest(); }
 
         void EnterTeamChatWindow() {
             ClientChatWindow wnd(this, true);

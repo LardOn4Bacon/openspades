@@ -31,6 +31,7 @@
 #include "LimboView.h"
 #include "World.h"
 #include <Core/Strings.h>
+#include <Gui/ConsoleChrome.h>
 
 namespace spades {
 	namespace client {
@@ -47,7 +48,7 @@ namespace spades {
 			float rowHeight = menuHeight + 3.f;
 
 			float left = (renderer.ScreenWidth() - contentsWidth) * .5f;
-			float top = renderer.ScreenHeight() - 150.f;
+			float top = renderer.ScreenHeight() - 150.f - gui::ConsoleBarHeight(renderer.ScreenHeight());
 
 			float teamX = left + 10.f;
 			float firstY = top + 35.f;
@@ -98,6 +99,11 @@ namespace spades {
 			cursorPos.y = std::max(cursorPos.y, 0.f);
 			cursorPos.x = std::min(cursorPos.x, w);
 			cursorPos.y = std::min(cursorPos.y, h);
+		}
+
+		void LimboView::SetFocusIndex(int index) {
+			focusIndex = index;
+			ApplyFocus();
 		}
 
 		void LimboView::ApplyFocus() {
@@ -171,6 +177,14 @@ namespace spades {
 			}
 			if (key == "PadAccept" || key == "Enter") {
 				ActivateFocused();
+				return;
+			}
+			if (key == "PadPageUp") {
+				MoveFocus(-1, 0);
+				return;
+			}
+			if (key == "PadPageDown") {
+				MoveFocus(1, 0);
 				return;
 			}
 			if (key == "LeftMouseButton") {
@@ -251,7 +265,7 @@ namespace spades {
 			IFont &font = client->fontManager->GetGuiFont();
 
 			float left = (renderer.ScreenWidth() - contentsWidth) * .5f;
-			float top = renderer.ScreenHeight() - 150.f;
+			float top = renderer.ScreenHeight() - 150.f - gui::ConsoleBarHeight(renderer.ScreenHeight());
 			{
 				std::string msg = _Tr("Client", "Select Team:");
 				Vector2 pos;
@@ -294,8 +308,13 @@ namespace spades {
 				Vector4 ringColor = {0, 0, 0, 0};
 
 				if (item.hover) {
-					fillColor = MakeVector4(.4f, .4f, .4f, 1.f) * .7f;
-					ringColor = MakeVector4(.8f, .8f, .8f, 1.f) * .7f;
+					if (gui::ConsoleChromeOn()) {
+						fillColor = MakeVector4(0.85f, 0.48f, 0.08f, 0.9f);
+						ringColor = MakeVector4(1.f, 0.78f, 0.18f, 0.95f);
+					} else {
+						fillColor = MakeVector4(.4f, .4f, .4f, 1.f) * .7f;
+						ringColor = MakeVector4(.8f, .8f, .8f, 1.f) * .7f;
+					}
 				}
 				if (selected) {
 					fillColor = MakeVector4(.7f, .7f, .7f, 1.f) * .9f;
@@ -338,10 +357,19 @@ namespace spades {
 				}
 			}
 
-			Handle<IImage> cursor = renderer.RegisterImage("Gfx/Limbo/Cursor.png");
-
-			renderer.SetColorAlphaPremultiplied(MakeVector4(1, 1, 1, 1));
-			renderer.DrawImage(cursor, AABB2(cursorPos.x - 8, cursorPos.y - 8, 32, 32));
+			if (gui::ConsoleChromeOn()) {
+				for (size_t i = 0; i < items.size(); i++) {
+					MenuItem &item = items[i];
+					if (item.visible && item.hover)
+						gui::DrawConsoleFocus(renderer, item.rect);
+				}
+				gui::DrawPromptBar(renderer, client->fontManager->GetGuiFont(),
+				                   "A|Select;B|Back;LB|Column;RB|Column;DPAD|Move");
+			} else {
+				Handle<IImage> cursor = renderer.RegisterImage("Gfx/Limbo/Cursor.png");
+				renderer.SetColorAlphaPremultiplied(MakeVector4(1, 1, 1, 1));
+				renderer.DrawImage(cursor, AABB2(cursorPos.x - 8, cursorPos.y - 8, 32, 32));
+			}
 		}
 	} // namespace client
 } // namespace spades

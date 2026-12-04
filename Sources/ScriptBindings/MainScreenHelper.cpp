@@ -87,6 +87,11 @@ namespace spades {
 												  asCALL_THISCALL);
 					manager->CheckError(r);
 					r = eng->RegisterObjectMethod("MainScreenHelper",
+												  "void InstallTourServers()",
+												  asMETHOD(gui::MainScreenHelper, InstallTourServers),
+												  asCALL_THISCALL);
+					manager->CheckError(r);
+					r = eng->RegisterObjectMethod("MainScreenHelper",
 												  "string GetPendingErrorMessage()",
 												  asMETHOD(gui::MainScreenHelper, GetPendingErrorMessage),
 												  asCALL_THISCALL);

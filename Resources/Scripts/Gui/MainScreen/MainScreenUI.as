@@ -117,6 +117,11 @@ namespace spades {
             if (time < 0.f) {
                 time = 0.f;
             }
+            if (spades::UiTourMode() == "menu") {
+                if (time < 4.f)
+                    time = 4.f;
+                HandheldTourMainBegin(this);
+            }
 
             SceneDefinition sceneDef;
             float cameraX = time;
@@ -159,11 +164,17 @@ namespace spades {
             manager.RunFrame(dt);
             manager.Render();
 
+            if (spades::UiTourMode() == "menu")
+                HandheldTourMainEnd(this);
+
             time += Min(dt, 0.05f);
         }
 
         void RunFrameLate(float dt) {
             renderer.FrameDone();
+            spades::ConsumeUiShot(renderer);
+            if (spades::UiTourMode() == "menu")
+                HandheldTourMainLate();
             renderer.Flip();
         }
 
