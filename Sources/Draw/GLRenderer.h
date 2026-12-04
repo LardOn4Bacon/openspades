@@ -95,6 +95,7 @@ namespace spades {
 
 			// TODO: get rid of these abominations called raw pointers
 			std::unique_ptr<IGLShadowMapRenderer> shadowMapRenderer;
+			bool resourcesAlive = true;
 			GLMapShadowRenderer *mapShadowRenderer;
 			GLMapRenderer *mapRenderer;
 			GLImageRenderer *imageRenderer;

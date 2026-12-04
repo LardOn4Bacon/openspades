@@ -19,6 +19,7 @@
  */
 
 #include <cstdio>
+#include <vector>
 
 #include <Imports/OpenGL.h>
 #include <Imports/SDL.h>
@@ -938,34 +939,66 @@ namespace spades {
 			}
 		}
 
+		// GL_BGRA + UNSIGNED_BYTE is legal in the desktop spec and rejected by
+		// some core implementations. The bytes are B,G,R,A; swapping to RGBA
+		// keeps the sampled channels the same.
+		static const void *UploadAsRgba(GLenum &format, GLenum type, const void *data,
+		                                size_t pixels, std::vector<unsigned char> &scratch) {
+			if (format != GL_BGRA || type != GL_UNSIGNED_BYTE)
+				return data;
+			format = GL_RGBA;
+			if (data == nullptr || pixels == 0)
+				return data;
+			scratch.resize(pixels * 4);
+			const unsigned char *src = static_cast<const unsigned char *>(data);
+			for (size_t i = 0; i < pixels; ++i) {
+				scratch[i * 4 + 0] = src[i * 4 + 2];
+				scratch[i * 4 + 1] = src[i * 4 + 1];
+				scratch[i * 4 + 2] = src[i * 4 + 0];
+				scratch[i * 4 + 3] = src[i * 4 + 3];
+			}
+			return scratch.data();
+		}
+
 		void SDLGLDevice::TexImage2D(Enum target, Integer level, Enum intFmt, Sizei width,
 		                             Sizei height, Integer border, Enum format, Enum type,
 		                             const void *data) {
 			CheckExistence(glTexImage2D);
+			GLenum fmt = parseTextureFormat(format);
+			GLenum typ = parseType(type);
+			std::vector<unsigned char> scratch;
+			const void *pixels =
+			  UploadAsRgba(fmt, typ, data, static_cast<size_t>(width) * static_cast<size_t>(height),
+			               scratch);
 			glTexImage2D(parseTextureTarget(target), level, parseTextureInternalFormat(intFmt),
-			             width, height, border, parseTextureFormat(format), parseType(type), data);
+			             width, height, border, fmt, typ, pixels);
 			CheckErrorAlways();
 		}
 
 		void SDLGLDevice::TexImage3D(Enum target, Integer level, Enum intFmt, Sizei width,
 		                             Sizei height, Sizei depth, Integer border, Enum format,
 		                             Enum type, const void *data) {
+			GLenum fmt3 = parseTextureFormat(format);
+			GLenum typ3 = parseType(type);
+			std::vector<unsigned char> scratch3;
+			const void *pixels3 = UploadAsRgba(
+			  fmt3, typ3, data,
+			  static_cast<size_t>(width) * static_cast<size_t>(height) * static_cast<size_t>(depth),
+			  scratch3);
 #if GLEW
 			if (glTexImage3D)
 				glTexImage3D(parseTextureTarget(target), level, parseTextureInternalFormat(intFmt),
-				             width, height, depth, border, parseTextureFormat(format),
-				             parseType(type), data);
+				             width, height, depth, border, fmt3, typ3, pixels3);
 			else if (glTexImage3DEXT)
 				glTexImage3DEXT(parseTextureTarget(target), level,
 				                parseTextureInternalFormat(intFmt), width, height, depth, border,
-				                parseTextureFormat(format), parseType(type), data);
+				                fmt3, typ3, pixels3);
 			else
 				ReportMissingFunc("glTexImage3D");
 #else
 			CheckExistence(glTexImage3D);
 			glTexImage3D(parseTextureTarget(target), level, parseTextureInternalFormat(intFmt),
-			             width, height, depth, border, parseTextureFormat(format), parseType(type),
-			             data);
+			             width, height, depth, border, fmt3, typ3, pixels3);
 #endif
 			CheckErrorAlways();
 		}
@@ -974,27 +1007,40 @@ namespace spades {
 		                                Sizei width, Sizei height, Enum format, Enum type,
 		                                const void *data) {
 			CheckExistence(glTexSubImage2D);
-			glTexSubImage2D(parseTextureTarget(target), level, x, y, width, height,
-			                parseTextureFormat(format), parseType(type), data);
+			GLenum fmt = parseTextureFormat(format);
+			GLenum typ = parseType(type);
+			std::vector<unsigned char> scratch;
+			const void *pixels =
+			  UploadAsRgba(fmt, typ, data, static_cast<size_t>(width) * static_cast<size_t>(height),
+			               scratch);
+			glTexSubImage2D(parseTextureTarget(target), level, x, y, width, height, fmt, typ,
+			                pixels);
 			CheckError();
 		}
 
 		void SDLGLDevice::TexSubImage3D(Enum target, Integer level, Integer x, Integer y, Integer z,
 		                                Sizei width, Sizei height, Sizei depth, Enum format,
 		                                Enum type, const void *data) {
+			GLenum fmt = parseTextureFormat(format);
+			GLenum typ = parseType(type);
+			std::vector<unsigned char> scratch;
+			const void *pixels = UploadAsRgba(
+			  fmt, typ, data,
+			  static_cast<size_t>(width) * static_cast<size_t>(height) * static_cast<size_t>(depth),
+			  scratch);
 #if GLEW
 			if (glTexSubImage3D)
 				glTexSubImage3D(parseTextureTarget(target), level, x, y, z, width, height, depth,
-				                parseTextureFormat(format), parseType(type), data);
+				                fmt, typ, pixels);
 			else if (glTexSubImage3DEXT)
 				glTexSubImage3DEXT(parseTextureTarget(target), level, x, y, z, width, height, depth,
-				                   parseTextureFormat(format), parseType(type), data);
+				                   fmt, typ, pixels);
 			else
 				ReportMissingFunc("glTexSubImage3D");
 #else
 			CheckExistence(glTexSubImage3D);
-			glTexSubImage3D(parseTextureTarget(target), level, x, y, z, width, height, depth,
-			                parseTextureFormat(format), parseType(type), data);
+			glTexSubImage3D(parseTextureTarget(target), level, x, y, z, width, height, depth, fmt,
+			                typ, pixels);
 #endif
 			CheckError();
 		}
@@ -2167,6 +2213,13 @@ namespace spades {
 			CheckExistence(glReadPixels);
 			glReadPixels(x, y, width, height, parseTextureFormat(format), parseType(type), data);
 			CheckErrorAlways();
+		}
+
+		bool SDLGLDevice::IsCoreProfile() const {
+			GLint mask = 0;
+			glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &mask);
+			glGetError();
+			return (mask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
 		}
 
 		IGLDevice::Integer SDLGLDevice::ScreenWidth() { return w; }

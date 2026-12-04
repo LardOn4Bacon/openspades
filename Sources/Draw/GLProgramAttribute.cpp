@@ -26,7 +26,7 @@
 namespace spades {
 	namespace draw {
 		GLProgramAttribute::GLProgramAttribute(const std::string &n)
-		    : last(NULL), loc(-1), name(n) {}
+		    : last(NULL), epoch(0), loc(-1), name(n) {}
 		int GLProgramAttribute::operator()(spades::draw::GLProgram *prog) {
 
 			SPADES_MARK_FUNCTION_DEBUG();
@@ -34,8 +34,9 @@ namespace spades {
 			if (prog == NULL) {
 				SPInvalidArgument("prog");
 			}
-			if (prog != last) {
+			if (prog != last || epoch != prog->GetEpoch()) {
 				last = prog;
+				epoch = prog->GetEpoch();
 				loc = last->GetDevice()->GetAttribLocation(last->GetHandle(), name.c_str());
 				if (loc == -1) {
 					fprintf(stderr, "WARNING: GLSL attribute '%s' not found\n", name.c_str());

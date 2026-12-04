@@ -46,10 +46,15 @@ run_ui() {
 	# driver accepts the defaults.
 	# The main screen opens OpenAL. This container has no sound device, so
 	# the null driver keeps the frame loop and the GC running.
-	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
 		"$renderer" >"$home/openspades/Resources/SPConfig.cfg"
 
 	log="/tmp/openspades-ui-$name.txt"
+	if [ "$name" = gl ]; then
+		export OPENSPADES_RECREATE_RENDERER=1
+	else
+		unset OPENSPADES_RECREATE_RENDERER
+	fi
 	set +e
 	# ./Resources is resolved from the working directory.
 	cd "$root"
@@ -83,6 +88,15 @@ run_ui() {
 		echo "$name run did not finish a GC cycle." >&2
 		exit 1
 	fi
+	if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
+		grep -F 'framebuffer is incomplete' "$log" "$msg"; then
+		echo "$name run produced a GL error or an incomplete framebuffer." >&2
+		exit 1
+	fi
+	if [ "$name" = gl ] && ! grep -F 'Test recreate renderer' "$log" "$msg"; then
+		echo "gl run did not recreate the renderer." >&2
+		exit 1
+	fi
 	if ! grep -F 'Starting Client Loop' "$log"; then
 		echo "$name run did not reach the client frame loop." >&2
 		exit 1
@@ -107,7 +121,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-menu-connect.txt
 set +e
@@ -168,6 +182,11 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
 	echo "menu-connect run failed (exit $code)." >&2
 	exit 1
 fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg"; then
+	echo "menu-connect run produced a GL error or an incomplete framebuffer." >&2
+	exit 1
+fi
 echo "Menu connect UI check passed."
 
 # A connect is where the device GC crash happened: ConsoleScreen::AddLine
@@ -179,7 +198,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_radiosity: 1\nr_water: 2\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 1\nr_water: 2\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-connect.txt
 set +e
@@ -226,7 +245,9 @@ fi
 # Nothing is listening, so the client throws "Disconnected: Unknown Reason"
 # after the map has been drawn. A GL failure while building or drawing that
 # map is the regression.
-if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'GL error Out of Memory' "$log" "$msg"; then
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'GL error Out of Memory' "$log" "$msg" ||
+	grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg"; then
 	echo "connect run hit a GL error while drawing the loaded map." >&2
 	exit 1
 fi
@@ -275,7 +296,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-wayland.txt
 set +e
@@ -330,6 +351,11 @@ if ! grep -F 'Starting Client Loop' "$log" "$msg"; then
 fi
 if [ "$code" -ne 124 ]; then
 	echo "Wayland run left the frame loop (exit $code)." >&2
+	exit 1
+fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg"; then
+	echo "wayland run produced a GL error or an incomplete framebuffer." >&2
 	exit 1
 fi
 echo "Wayland UI check passed."

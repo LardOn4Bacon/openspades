@@ -183,6 +183,7 @@ namespace spades {
 			void ReadPixels(Integer x, Integer y, Sizei width, Sizei height, Enum format, Enum type,
 			                void *data) override;
 
+			bool IsCoreProfile() const override;
 			Integer ScreenWidth() override;
 			Integer ScreenHeight() override;
 

@@ -59,6 +59,8 @@ namespace spades {
 				device.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::DepthComponent24, textureSize,
 				                  textureSize, 0, IGLDevice::DepthComponent, IGLDevice::UnsignedInt,
 				                  NULL);
+				device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureCompareMode,
+				                    IGLDevice::None);
 				device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
 				                    IGLDevice::Linear);
 				device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMinFilter,

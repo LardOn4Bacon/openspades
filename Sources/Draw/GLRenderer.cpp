@@ -238,11 +238,16 @@ namespace spades {
 			}
 
 			device->Finish();
+			resourcesAlive = true;
 			SPLog("GLRenderer initialized");
 		}
 
 		void GLRenderer::Shutdown() {
 			// FIXME: remove itself from map's listener
+			if (!resourcesAlive)
+				return;
+			resourcesAlive = false;
+			GLProgram::InvalidateCachedState();
 
 			SPLog("GLRender finalizing");
 			SetGameMap(nullptr);
@@ -491,6 +496,8 @@ namespace spades {
 
 		void GLRenderer::StartScene(const client::SceneDefinition &def) {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			EnsureInitialized();
 
@@ -749,6 +756,8 @@ namespace spades {
 
 		void GLRenderer::EndScene() {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			EnsureInitialized();
 			EnsureSceneStarted();
@@ -820,6 +829,13 @@ namespace spades {
 			}
 
 			fbManager->PrepareSceneRendering();
+			{
+				IGLDevice::Enum fbStatus =
+				  device->CheckFramebufferStatus(IGLDevice::Framebuffer);
+				if (fbStatus != IGLDevice::FramebufferComplete) {
+					SPRaise("Scene framebuffer is incomplete (%d)", (int)fbStatus);
+				}
+			}
 
 			if (settings.r_srgb)
 				device->Enable(IGLDevice::FramebufferSRGB, true);
@@ -1288,6 +1304,8 @@ namespace spades {
 		                           const spades::Vector2 &outBottomLeft,
 		                           const spades::AABB2 &inRect) {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			void EnsureSceneNotStarted();
 
@@ -1341,6 +1359,8 @@ namespace spades {
 
 		void GLRenderer::FrameDone() {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			EnsureSceneNotStarted();
 
@@ -1384,6 +1404,8 @@ namespace spades {
 
 		void GLRenderer::Flip() {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			EnsureSceneNotStarted();
 

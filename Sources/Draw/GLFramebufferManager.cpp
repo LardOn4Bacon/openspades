@@ -177,6 +177,7 @@ namespace spades {
 			dev.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::DepthComponent24, renderWidth,
 			               renderHeight, 0, IGLDevice::DepthComponent, IGLDevice::UnsignedInt,
 			               NULL);
+			dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureCompareMode, IGLDevice::None);
 			SPLog("Depth Buffer Allocated");
 			dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter, IGLDevice::Nearest);
 			dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMinFilter, IGLDevice::Nearest);
@@ -282,8 +283,14 @@ namespace spades {
 				mirrorColorTexture = dev.GenTexture();
 				dev.BindTexture(IGLDevice::Texture2D, mirrorColorTexture);
 				SPLog("Creating Mirror texture");
-				dev.TexImage2D(IGLDevice::Texture2D, 0, fbInternalFormat, renderWidth,
-				               renderHeight, 0, IGLDevice::RGBA, IGLDevice::UnsignedByte, NULL);
+				IGLDevice::Enum mirrorType = IGLDevice::UnsignedByte;
+				if (fbInternalFormat == IGLDevice::RGB10A2)
+					mirrorType = IGLDevice::UnsignedInt2101010Rev;
+				else if (fbInternalFormat == IGLDevice::RGBA16F ||
+				         fbInternalFormat == IGLDevice::RGB16F)
+					mirrorType = IGLDevice::FloatType;
+				dev.TexImage2D(IGLDevice::Texture2D, 0, fbInternalFormat, renderWidth, renderHeight,
+				               0, IGLDevice::RGBA, mirrorType, NULL);
 
 				SPLog("Color Buffer Allocated");
 				dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
@@ -304,6 +311,8 @@ namespace spades {
 				dev.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::DepthComponent24, renderWidth,
 				               renderHeight, 0, IGLDevice::DepthComponent, IGLDevice::UnsignedInt,
 				               NULL);
+				dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureCompareMode,
+				                 IGLDevice::None);
 
 				SPLog("Depth Buffer Allocated");
 				dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,

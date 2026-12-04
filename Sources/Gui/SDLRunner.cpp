@@ -474,12 +474,15 @@ namespace spades {
 						if (!r_allowSoftwareRendering)
 							SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
 
-						/* someday...
-						 SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
-						 SDL_GL_CONTEXT_PROFILE_CORE);
-						 SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-						 SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
-						 */
+#ifndef __APPLE__
+						// The Pocket's Mesa driver is a core profile. Match it
+						// so unsized internal formats and illegal pixel types
+						// fail here instead of only on the device.
+						SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
+						                    SDL_GL_CONTEXT_PROFILE_CORE);
+						SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+						SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+#endif
 
 						break;
 					case RendererType::SW: sdlFlags = 0; break;

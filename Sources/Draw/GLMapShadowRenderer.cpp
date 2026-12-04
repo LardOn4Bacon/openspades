@@ -34,7 +34,7 @@ namespace spades {
 			texture = device.GenTexture();
 			coarseTexture = device.GenTexture();
 			device.BindTexture(IGLDevice::Texture2D, texture);
-			device.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::RGBA, map->Width(), map->Height(),
+			device.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::RGBA8, map->Width(), map->Height(),
 			                  0, IGLDevice::RGBA, IGLDevice::UnsignedByte, NULL);
 			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
 			                    IGLDevice::Nearest);

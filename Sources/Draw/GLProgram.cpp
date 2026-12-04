@@ -28,7 +28,12 @@
 
 namespace spades {
 	namespace draw {
-		GLProgram::GLProgram(IGLDevice *d, std::string name) : device(d), name(name) {
+		unsigned GLProgram::epochCounter = 1;
+
+		void GLProgram::InvalidateCachedState() { ++epochCounter; }
+
+		GLProgram::GLProgram(IGLDevice *d, std::string name)
+		    : device(d), handle(0), linked(false), name(std::move(name)), epoch(epochCounter) {
 			SPADES_MARK_FUNCTION();
 			handle = device->CreateProgram();
 		}

@@ -279,6 +279,17 @@ namespace spades {
 			}
 
 			if (ui && !subview) {
+				const char *recreate = std::getenv("OPENSPADES_RECREATE_RENDERER");
+				if (recreate != nullptr && recreate[0] != '\0' && recreate[0] != '0') {
+					static bool recreated = false;
+					if (!recreated) {
+						recreated = true;
+						SPLog("Test recreate renderer");
+						renderer->Shutdown();
+						renderer->Init();
+						RestoreRenderer();
+					}
+				}
 				const char *clearMap = std::getenv("OPENSPADES_CLEAR_MAP");
 				if (clearMap != nullptr && clearMap[0] != '\0' && clearMap[0] != '0') {
 					static int clearFrames = 0;

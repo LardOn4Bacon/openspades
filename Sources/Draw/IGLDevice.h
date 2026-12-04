@@ -409,6 +409,8 @@ namespace spades {
 			virtual void ReadPixels(Integer x, Integer y, Sizei width, Sizei height, Enum format,
 			                        Enum type, void *data) = 0;
 
+			virtual bool IsCoreProfile() const { return false; }
+
 			virtual Integer ScreenWidth() = 0;
 			virtual Integer ScreenHeight() = 0;
 

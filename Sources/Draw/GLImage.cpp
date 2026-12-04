@@ -59,7 +59,7 @@ namespace spades {
 			IGLDevice::UInteger tex;
 			tex = dev->GenTexture();
 			dev->BindTexture(IGLDevice::Texture2D, tex);
-			dev->TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::RGBA, bmp.GetWidth(),
+			dev->TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::RGBA8, bmp.GetWidth(),
 			                bmp.GetHeight(), 0, IGLDevice::RGBA, IGLDevice::UnsignedByte,
 			                bmp.GetPixels());
 			dev->TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter, IGLDevice::Linear);

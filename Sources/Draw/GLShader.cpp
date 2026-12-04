@@ -26,7 +26,7 @@
 
 namespace spades {
 	namespace draw {
-		GLShader::GLShader(IGLDevice &dev, Type type) : device(dev), compiled(false) {
+		GLShader::GLShader(IGLDevice &dev, Type type) : device(dev), compiled(false), shaderType(type) {
 			SPADES_MARK_FUNCTION();
 
 			switch (type) {
@@ -53,6 +53,36 @@ namespace spades {
 
 			std::vector<const char *> srcs;
 			std::vector<int> lens;
+
+			// The game's shaders are GLSL 1.20. A core profile does not provide
+			// gl_FragColor, varying, or texture2D. The prelude keeps those
+			// sources compiling when the context is core.
+			std::string corePrelude;
+			if (device.IsCoreProfile() && shaderType != GeometryShader) {
+				if (shaderType == VertexShader) {
+					corePrelude = "#version 150 core\n"
+					              "#define attribute in\n"
+					              "#define varying out\n"
+					              "#define texture2D texture\n"
+					              "#define texture3D texture\n"
+					              "#define texture2DArray texture\n"
+					              "#define texture2DArrayLod textureLod\n"
+					              "#define texture2DProj textureProj\n"
+					              "#define shadow2D(s,c) vec4(texture(s,c))\n";
+				} else {
+					corePrelude = "#version 150 core\n"
+					              "#define varying in\n"
+					              "#define texture2D texture\n"
+					              "#define texture3D texture\n"
+					              "#define texture2DArray texture\n"
+					              "#define texture2DProj textureProj\n"
+					              "#define shadow2D(s,c) vec4(texture(s,c))\n"
+					              "out vec4 spadesFragColor;\n"
+					              "#define gl_FragColor spadesFragColor\n";
+				}
+				srcs.push_back(corePrelude.c_str());
+				lens.push_back(static_cast<int>(corePrelude.size()));
+			}
 
 			for (size_t i = 0; i < sources.size(); i++) {
 				srcs.push_back(sources[i].c_str());
