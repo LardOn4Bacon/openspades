@@ -167,10 +167,16 @@ The same interval from a flag, which has to be the first argument:
 
 Join a server and play. Every interval, `SystemMessages.log` gets an `FPS stats window` line. Leaving the server, or quitting, adds an `FPS stats session` line for that connection. The main menu is not included. 1% low is the frame rate of the slowest 1% of frames (at least one frame). p50, p95, and p99 are frame times in milliseconds.
 
-Paste the `FPS stats session` line and a few `FPS stats window` lines from the middle of the match, and the server name. The file is `~/.local/share/openspades/Resources/SystemMessages.log`.
+The samples are `std::chrono::steady_clock` deltas between frames. `RunFrame`'s `dt` is still `(SDL_GetTicks() - previous) / 1000`, and `SDL_GetTicks` advances in whole milliseconds. That is why an earlier log printed `p50 8.00` and `p50 9.00` at about 120 fps: 1000/120 is 8.333 ms, which a millisecond clock can only store as 8 or 9. A line `FPS stats clock: steady_clock` means this build is past that.
+
+There is no 120 fps constant in the client. `cl_fps` defaults to `0` (`Sources/Gui/SDLRunner.cpp`). The `SDL_Delay` limiter runs only when `cl_fps` is not 0. `r_vsync` defaults to `1`. When it is not 0, startup calls `SDL_GL_SetSwapInterval` with that value. Interval 1 swaps once per vertical blank, so the cap is the display mode SDL reports, not a number in this tree. `openspades.sh` does not set `r_vsync` or `cl_fps`. The startup log line `Frame pacing:` records the requested interval, `SDL_GL_GetSwapInterval`, `cl_fps`, and the current and desktop display mode refresh rates. A refresh of `0 Hz` means SDL did not report one.
+
+`Phase ... ms` lines time connect, shader preload, image/sound/model registration, map decode, terrain renderer setup, and the first 20 world frames (including map chunk realize and the sunlight pass). They are there to show the early 1% low. Nothing in those paths was changed to go faster.
+
+Paste all of these from `~/.local/share/openspades/Resources/SystemMessages.log`, plus the server name:
 
 ```bash
-grep 'FPS stats' ~/.local/share/openspades/Resources/SystemMessages.log
+grep -E 'Frame pacing:|FPS stats clock:|FPS stats |Phase ' ~/.local/share/openspades/Resources/SystemMessages.log
 ```
 
 A line looks like:

@@ -21,6 +21,8 @@
 #include <cstdarg>
 #include <cstdlib>
 
+#include <Core/PhaseTimer.h>
+
 #include "GLAmbientShadowRenderer.h"
 #include "GLAutoExposureFilter.h"
 #include "GLBloomFilter.h"
@@ -207,11 +209,14 @@ namespace spades {
 
 			// preload
 			SPLog("Preloading Assets");
-			GLMapRenderer::PreloadShaders(*this);
-			GLVoxelModel::PreloadShaders(*this);
-			GLOptimizedVoxelModel::PreloadShaders(*this);
-			if (settings.r_water)
-				GLWaterRenderer::PreloadShaders(*this);
+			{
+				PhaseTimer shaders("shader-preload");
+				GLMapRenderer::PreloadShaders(*this);
+				GLVoxelModel::PreloadShaders(*this);
+				GLOptimizedVoxelModel::PreloadShaders(*this);
+				if (settings.r_water)
+					GLWaterRenderer::PreloadShaders(*this);
+			}
 
 			if (settings.r_cameraBlur) {
 				cameraBlur = new GLCameraBlurFilter(*this);
@@ -407,11 +412,20 @@ namespace spades {
 				SPLog("Creating new renderers...");
 
 				SPLog("Creating Terrain Shadow Map Renderer");
-				mapShadowRenderer = new GLMapShadowRenderer(*this, newMap.get_pointer());
+				{
+					PhaseTimer shadow("terrain-shadow");
+					mapShadowRenderer = new GLMapShadowRenderer(*this, newMap.get_pointer());
+				}
 				SPLog("Creating TerrainRenderer");
-				mapRenderer = new GLMapRenderer(newMap.get_pointer(), *this);
+				{
+					PhaseTimer terrain("terrain-renderer");
+					mapRenderer = new GLMapRenderer(newMap.get_pointer(), *this);
+				}
 				SPLog("Creating Minimap Renderer");
-				flatMapRenderer = new GLFlatMapRenderer(*this, *newMap);
+				{
+					PhaseTimer minimap("minimap-renderer");
+					flatMapRenderer = new GLFlatMapRenderer(*this, *newMap);
+				}
 				SPLog("Creating Water Renderer");
 				try {
 					waterRenderer.reset(new GLWaterRenderer(*this, newMap.get_pointer()));

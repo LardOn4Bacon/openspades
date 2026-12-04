@@ -43,6 +43,23 @@ int main() {
 	Expect(line.find(" p99 ") != std::string::npos, "p99 label");
 	Expect(line.find(" ms, frames ") != std::string::npos, "frames label");
 
+	// 0.4 ms is below SDL_GetTicks. The stats must keep it.
+	std::vector<float> subMs(100, 0.0004f);
+	Expect(spades::client::ComputeFpsStats(subMs.data(), subMs.size(), &stats), "sub-ms");
+	Expect(Near(stats.avgFps, 2500.0), "sub-ms avg");
+	Expect(Near(stats.low1Fps, 2500.0), "sub-ms 1% low");
+	Expect(Near(stats.p50Ms, 0.40), "sub-ms p50");
+	Expect(Near(stats.p95Ms, 0.40), "sub-ms p95");
+	Expect(Near(stats.p99Ms, 0.40), "sub-ms p99");
+	std::string subLine = spades::client::FormatFpsStats("window", stats);
+	Expect(subLine.find("p50 0.40 ") != std::string::npos, "sub-ms text");
+
+	// 120 Hz is 8.333 ms. A millisecond clock can only report 8 or 9.
+	std::vector<float> hz120(120, 1.f / 120.f);
+	Expect(spades::client::ComputeFpsStats(hz120.data(), hz120.size(), &stats), "120hz");
+	Expect(Near(stats.avgFps, 120.0), "120hz avg");
+	Expect(stats.p50Ms > 8.2 && stats.p50Ms < 8.5, "120hz p50 not an integer ms");
+
 	Expect(!spades::client::ComputeFpsStats(nullptr, 0, &stats), "empty");
 
 	if (failures != 0) {

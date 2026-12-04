@@ -4,6 +4,7 @@
 #include <Core/Debug.h>
 #include <Core/Settings.h>
 
+#include <chrono>
 #include <cstdlib>
 
 namespace spades {
@@ -20,16 +21,27 @@ namespace spades {
 			}
 		} // namespace
 
-		void FpsLog::Frame(float dt) {
+		void FpsLog::Frame() {
+			float interval = LogInterval();
+			auto now = std::chrono::steady_clock::now();
+			if (!(interval > 0.f)) {
+				haveStamp = false;
+				return;
+			}
+			if (!haveStamp) {
+				haveStamp = true;
+				stamp = now;
+				if (!noted) {
+					noted = true;
+					SPLog("FPS stats clock: steady_clock");
+					SPLog("FPS stats logging every %.1f s", interval);
+				}
+				return;
+			}
+			float dt = std::chrono::duration<float>(now - stamp).count();
+			stamp = now;
 			if (!(dt > 0.f))
 				return;
-			float interval = LogInterval();
-			if (!(interval > 0.f))
-				return;
-			if (!noted) {
-				noted = true;
-				SPLog("FPS stats logging every %.1f s", interval);
-			}
 			window.push_back(dt);
 			session.push_back(dt);
 			windowTime += dt;

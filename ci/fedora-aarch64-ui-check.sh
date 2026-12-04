@@ -648,6 +648,26 @@ if ! grep -E 'FPS stats session avg [0-9]+\.[0-9] fps, 1% low [0-9]+\.[0-9] fps,
 	echo "launcher run did not log an FPS session summary." >&2
 	exit 1
 fi
+if ! grep -F 'FPS stats clock: steady_clock' "$log" "$msg"; then
+	echo "launcher run did not use the high-resolution frame clock." >&2
+	exit 1
+fi
+if ! grep -F 'Frame pacing:' "$log" "$msg"; then
+	echo "launcher run did not log the swap interval and refresh rate." >&2
+	exit 1
+fi
+if ! grep -F 'Phase map-decode' "$log" "$msg"; then
+	echo "launcher run did not time map decode." >&2
+	exit 1
+fi
+if ! grep -F 'Phase terrain-renderer' "$log" "$msg"; then
+	echo "launcher run did not time terrain renderer setup." >&2
+	exit 1
+fi
+if ! grep -F 'Phase first-frame' "$log" "$msg"; then
+	echo "launcher run did not time the first world frames." >&2
+	exit 1
+fi
 if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg"; then
 	echo "launcher run produced a GL error." >&2
 	exit 1

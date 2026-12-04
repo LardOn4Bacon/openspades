@@ -101,6 +101,7 @@ namespace spades {
 			FPSCounter fpsCounter;
 			FPSCounter upsCounter;
 			FpsLog fpsLog;
+			int timedWorldFrames = 0;
 			float lastFrameDt = 0.f;
 
 			std::unique_ptr<NetClient> net;

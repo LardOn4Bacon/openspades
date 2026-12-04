@@ -603,6 +603,28 @@ namespace spades {
 						if (vsync != 0 && SDL_GL_SetSwapInterval(vsync) != 0) {
 							SPRaise("SDL_GL_SetSwapInterval failed: %s", SDL_GetError());
 						}
+						int display = SDL_GetWindowDisplayIndex(window);
+						SDL_DisplayMode current;
+						SDL_DisplayMode desktop;
+						std::memset(&current, 0, sizeof(current));
+						std::memset(&desktop, 0, sizeof(desktop));
+						int currentOk = display >= 0 ? SDL_GetCurrentDisplayMode(display, &current)
+						                              : -1;
+						int desktopOk =
+						  display >= 0 ? SDL_GetDesktopDisplayMode(display, &desktop) : -1;
+						float cap = (float)cl_fps;
+						SPLog("Frame pacing: r_vsync %d, swap interval requested %d, "
+						      "SDL_GL_GetSwapInterval %d, cl_fps %.3f (%s), display %d "
+						      "current %dx%d refresh %d Hz (%s), desktop %dx%d refresh %d Hz (%s). "
+						      "RunFrame dt is SDL_GetTicks milliseconds. cl_fps 0 does not sleep.",
+						      vsync, vsync, SDL_GL_GetSwapInterval(), cap,
+						      cap == 0.f ? "limiter off" : "SDL_Delay cap", display,
+						      currentOk == 0 ? current.w : 0, currentOk == 0 ? current.h : 0,
+						      currentOk == 0 ? current.refresh_rate : 0,
+						      currentOk == 0 ? "ok" : "failed", desktopOk == 0 ? desktop.w : 0,
+						      desktopOk == 0 ? desktop.h : 0,
+						      desktopOk == 0 ? desktop.refresh_rate : 0,
+						      desktopOk == 0 ? "ok" : "failed");
 					}
 #endif
 
