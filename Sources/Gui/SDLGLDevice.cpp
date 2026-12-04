@@ -132,10 +132,39 @@ namespace spades {
 			SDL_GL_MakeCurrent(window, context);
 
 #ifndef __APPLE__
+			// Fedora 44's GLEW is 2.2.0. glewContextInit() exists only as a
+			// static function in that release, so it cannot be called. glewInit
+			// still runs it first, then glxewInit, which returns
+			// GLEW_ERROR_NO_GLX_DISPLAY (4) under Wayland/EGL. The string table
+			// prints that code as "Unknown error". The GL entry points are
+			// already loaded. X11 still returns GLEW_OK.
+#ifndef GLEW_ERROR_NO_GLX_DISPLAY
+#define GLEW_ERROR_NO_GLX_DISPLAY 4
+#endif
+			glewExperimental = GL_TRUE;
 			GLenum err = glewInit();
-			if (GLEW_OK != err) {
-				SPRaise("GLEW error: %s", glewGetErrorString(err));
+			const char *glewText = reinterpret_cast<const char *>(glewGetErrorString(err));
+			SPLog("GLEW init returned code %u (%s)", static_cast<unsigned>(err),
+			      glewText != nullptr ? glewText : "");
+			if (err == GLEW_ERROR_NO_GLX_DISPLAY) {
+				SPLog("No GLX display. Continuing with the current OpenGL context.");
+				err = GLEW_OK;
 			}
+			if (GLEW_OK != err) {
+				SPRaise("GLEW error %u: %s", static_cast<unsigned>(err),
+				        glewText != nullptr ? glewText : "");
+			}
+			auto requireEntry = [](const void *fn, const char *name) {
+				if (fn == nullptr)
+					SPRaise("OpenGL entry point %s is null after GLEW init", name);
+			};
+			requireEntry(reinterpret_cast<const void *>(glGetString), "glGetString");
+			requireEntry(reinterpret_cast<const void *>(glGetIntegerv), "glGetIntegerv");
+			requireEntry(reinterpret_cast<const void *>(glGenTextures), "glGenTextures");
+			requireEntry(reinterpret_cast<const void *>(glCreateShader), "glCreateShader");
+			requireEntry(reinterpret_cast<const void *>(glCreateProgram), "glCreateProgram");
+			requireEntry(reinterpret_cast<const void *>(glGenBuffers), "glGenBuffers");
+			requireEntry(reinterpret_cast<const void *>(glGenFramebuffers), "glGenFramebuffers");
 #endif
 			SPLog("GLEW initialized");
 

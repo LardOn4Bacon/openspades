@@ -53,6 +53,7 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
 	fi
 fi
 
+# An explicit SDL_VIDEODRIVER, including SDL_VIDEODRIVER=x11, is left as set.
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -z "${SDL_VIDEODRIVER:-}" ]; then
 	export SDL_VIDEODRIVER=wayland
 fi

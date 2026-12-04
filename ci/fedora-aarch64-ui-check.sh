@@ -16,7 +16,7 @@ dnf install -y --setopt=install_weak_deps=False \
 	libXext libX11 libXrandr libXcursor libXfixes libXi \
 	libxkbcommon libwayland-client libwayland-cursor libdecor \
 	alsa-lib pulseaudio-libs \
-	xorg-x11-server-Xvfb curl unzip ca-certificates
+	xorg-x11-server-Xvfb weston curl unzip ca-certificates
 
 archive=/out/openspades-fedora44-aarch64.tar.gz
 test -f "$archive"
@@ -85,3 +85,83 @@ run_ui() {
 run_ui gl gl
 run_ui sw sw
 echo "Xvfb UI check passed for gl and sw."
+
+# Headless Weston gives SDL a real Wayland socket and an EGL context, so
+# glewInit takes the no-GLX path that the Pocket hits.
+runtime=/tmp/xdg-wayland
+rm -rf "$runtime"
+mkdir -p "$runtime"
+chmod 700 "$runtime"
+export XDG_RUNTIME_DIR="$runtime"
+unset DISPLAY
+weston --backend=headless --socket=wayland-0 --width=1280 --height=720 \
+	>/tmp/weston.log 2>&1 &
+weston_pid=$!
+ready=0
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+	if [ -S "$runtime/wayland-0" ]; then
+		ready=1
+		break
+	fi
+	sleep 0.25
+done
+if [ "$ready" -ne 1 ]; then
+	echo "Weston did not create a Wayland socket." >&2
+	cat /tmp/weston.log >&2 || true
+	kill "$weston_pid" >/dev/null 2>&1 || true
+	exit 1
+fi
+
+home=/tmp/ui-wayland
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\ncl_showStartupWindow: 0\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-wayland.txt
+set +e
+cd "$root"
+env XDG_RUNTIME_DIR="$runtime" \
+	WAYLAND_DISPLAY=wayland-0 \
+	XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=wayland \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	timeout 25 "$root/bin/openspades" >"$log" 2>&1
+code=$?
+set -e
+kill "$weston_pid" >/dev/null 2>&1 || true
+echo "=== wayland renderer exit $code ==="
+cat "$log"
+echo "=== wayland SystemMessages.log ==="
+msg="$home/openspades/Resources/SystemMessages.log"
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "Wayland run died on a signal." >&2
+	exit 1
+fi
+if ! grep -F 'SDL video driver: wayland' "$log" "$msg"; then
+	echo "Wayland run did not use the Wayland SDL driver." >&2
+	exit 1
+fi
+if ! grep -F 'GLEW init returned code 4' "$log" "$msg"; then
+	echo "Wayland run did not hit GLEW_ERROR_NO_GLX_DISPLAY." >&2
+	exit 1
+fi
+if ! grep -F 'starting SDLGLDevice' "$log" "$msg"; then
+	echo "Wayland run did not construct the GL device." >&2
+	exit 1
+fi
+if ! grep -F 'Starting Client Loop' "$log" "$msg"; then
+	echo "Wayland run did not reach the first frame." >&2
+	exit 1
+fi
+if [ "$code" -ne 124 ]; then
+	echo "Wayland run left the frame loop (exit $code)." >&2
+	exit 1
+fi
+echo "Wayland UI check passed."
