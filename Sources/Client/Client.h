@@ -27,6 +27,7 @@
 #include <tuple>
 
 #include "ClientCameraMode.h"
+#include "FpsLog.h"
 #include "ILocalEntity.h"
 #include "IRenderer.h"
 #include "IWorldListener.h"
@@ -99,6 +100,7 @@ namespace spades {
 
 			FPSCounter fpsCounter;
 			FPSCounter upsCounter;
+			FpsLog fpsLog;
 			float lastFrameDt = 0.f;
 
 			std::unique_ptr<NetClient> net;

@@ -113,6 +113,12 @@ if [ ! -x build/bin/openspades-gamepad-choice ]; then
 fi
 echo "Running gamepad choice test"
 ./build/bin/openspades-gamepad-choice
+if [ ! -x build/bin/openspades-fps-stats ]; then
+	echo "openspades-fps-stats was not built" >&2
+	exit 1
+fi
+echo "Running fps stats test"
+./build/bin/openspades-fps-stats
 
 link_txt=$(find build -path '*OpenSpades.dir/link.txt' | head -1)
 if [ -z "$link_txt" ] || ! grep -q '/usr/local/lib64/libSDL2' "$link_txt"; then

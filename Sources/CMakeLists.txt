@@ -180,3 +180,10 @@ add_executable(openspades-gamepad-choice
 target_include_directories(openspades-gamepad-choice PRIVATE ${CMAKE_SOURCE_DIR}/Sources)
 set_target_properties(openspades-gamepad-choice PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+# Frame-time average, 1% low, and percentiles. No engine linkage.
+add_executable(openspades-fps-stats
+	${CMAKE_SOURCE_DIR}/Tests/FpsStatsTest.cpp)
+target_include_directories(openspades-fps-stats PRIVATE ${CMAKE_SOURCE_DIR}/Sources)
+set_target_properties(openspades-fps-stats PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
