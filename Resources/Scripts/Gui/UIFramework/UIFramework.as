@@ -169,6 +169,16 @@ namespace spades {
             }
 
             void KeyEvent(string key, bool down) {
+                if (key.length >= 7 and key.substr(0, 7) == "PadBtn:") {
+                    if (down and ActiveElement !is null)
+                        ActiveElement.KeyDown(key);
+                    return;
+                }
+                if (key == "PadCancel") {
+                    if (down and ActiveElement !is null)
+                        ActiveElement.KeyDown("Escape");
+                    return;
+                }
                 if (key == "PadUp" or key == "PadDown" or key == "PadLeft" or key == "PadRight" or
                     key == "PadAccept" or key == "PadBack") {
                     if (down)

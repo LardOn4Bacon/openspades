@@ -21,10 +21,61 @@
 #include "GamepadInput.h"
 
 #include <cmath>
+#include <sstream>
 
 #include "View.h"
 #include <Core/Debug.h>
+#include <Core/Settings.h>
+#include <Core/Strings.h>
 #include <ScriptBindings/ScriptManager.h>
+
+// Defaults follow a Call of Duty layout, adapted to OpenSpades. Each value is a
+// comma-separated list of controller tokens. Edit them in Setup or in SPConfig.cfg.
+// Sticks stay analog for move and aim; these names are the click (L3/R3), not the tilt.
+DEFINE_SPADES_SETTING(cg_padAttack, "RightTrigger");
+DEFINE_SPADES_SETTING(cg_padAltAttack, "LeftTrigger");
+DEFINE_SPADES_SETTING(cg_padJump, "A");
+DEFINE_SPADES_SETTING(cg_padCrouch, "B");
+DEFINE_SPADES_SETTING(cg_padSprint, "LeftStick");
+DEFINE_SPADES_SETTING(cg_padReload, "X");
+DEFINE_SPADES_SETTING(cg_padToolNext, "Y");
+DEFINE_SPADES_SETTING(cg_padToolPrev, "");
+DEFINE_SPADES_SETTING(cg_padToolSpade, "RightStick,Paddle1");
+DEFINE_SPADES_SETTING(cg_padToolBlock, "Paddle3");
+DEFINE_SPADES_SETTING(cg_padToolWeapon, "Paddle4");
+DEFINE_SPADES_SETTING(cg_padToolGrenade, "Paddle2");
+DEFINE_SPADES_SETTING(cg_padPalettePrev, "LeftShoulder");
+DEFINE_SPADES_SETTING(cg_padPaletteNext, "RightShoulder");
+DEFINE_SPADES_SETTING(cg_padPaletteLeft, "DPadLeft");
+DEFINE_SPADES_SETTING(cg_padPaletteRight, "DPadRight");
+DEFINE_SPADES_SETTING(cg_padLimbo, "DPadUp");
+DEFINE_SPADES_SETTING(cg_padScoreboard, "Back,DPadDown");
+DEFINE_SPADES_SETTING(cg_padMenu, "Start");
+DEFINE_SPADES_SETTING(cg_padToggleStats, "");
+DEFINE_SPADES_SETTING(cg_gamepadSensitivity, "1.2");
+DEFINE_SPADES_SETTING(cg_gamepadDeadzone, "0.18");
+DEFINE_SPADES_SETTING(cg_gamepadAimExponent, "1.7");
+DEFINE_SPADES_SETTING(cg_gamepadSwapSticks, "0");
+
+SPADES_SETTING(cg_keyAttack);
+SPADES_SETTING(cg_keyAltAttack);
+SPADES_SETTING(cg_keyJump);
+SPADES_SETTING(cg_keyCrouch);
+SPADES_SETTING(cg_keySprint);
+SPADES_SETTING(cg_keyReloadWeapon);
+SPADES_SETTING(cg_keyToolSpade);
+SPADES_SETTING(cg_keyToolBlock);
+SPADES_SETTING(cg_keyToolWeapon);
+SPADES_SETTING(cg_keyToolGrenade);
+SPADES_SETTING(cg_keyPaletteLeft);
+SPADES_SETTING(cg_keyPaletteRight);
+SPADES_SETTING(cg_keyLimbo);
+SPADES_SETTING(cg_keyScoreboard);
+SPADES_SETTING(cg_keyToggleStats);
+SPADES_SETTING(cg_keyMoveLeft);
+SPADES_SETTING(cg_keyMoveRight);
+SPADES_SETTING(cg_keyMoveForward);
+SPADES_SETTING(cg_keyMoveBackward);
 
 namespace spades {
 	namespace gui {
@@ -123,6 +174,82 @@ namespace spades {
 			return nullptr;
 		}
 
+		bool GamepadInput::SpecHasToken(const std::string &spec, const std::string &token) {
+			std::stringstream stream(spec);
+			std::string part;
+			while (std::getline(stream, part, ',')) {
+				std::size_t begin = part.find_first_not_of(" \t");
+				if (begin == std::string::npos)
+					continue;
+				std::size_t end = part.find_last_not_of(" \t");
+				if (part.substr(begin, end - begin + 1) == token)
+					return true;
+			}
+			return false;
+		}
+
+		std::string GamepadInput::InputForKeySetting(const std::string &setting) {
+			if (EqualsIgnoringCase(setting, "space") || EqualsIgnoringCase(setting, "spacebar") ||
+			    EqualsIgnoringCase(setting, "spacekey"))
+				return " ";
+			return setting;
+		}
+
+		void GamepadInput::PressActionKey(View &view, const std::string &key, bool down) {
+			if (key.empty())
+				return;
+			view.KeyEvent(key, down);
+			if (down) {
+				heldKeys.push_back(key);
+			} else {
+				for (auto it = heldKeys.begin(); it != heldKeys.end(); ++it) {
+					if (*it == key) {
+						heldKeys.erase(it);
+						break;
+					}
+				}
+			}
+		}
+
+		void GamepadInput::ReleaseHeld(View &view) {
+			for (const std::string &key : heldKeys)
+				view.KeyEvent(key, false);
+			heldKeys.clear();
+			leftTrigger = false;
+			rightTrigger = false;
+			moveNegX = movePosX = moveNegY = movePosY = false;
+		}
+
+		void GamepadInput::DispatchToken(View &view, const std::string &token, bool down) {
+			auto fire = [&](spades::Settings::ItemHandle &pad, spades::Settings::ItemHandle &key) {
+				if (SpecHasToken((std::string)pad, token))
+					PressActionKey(view, InputForKeySetting((std::string)key), down);
+			};
+			fire(cg_padAttack, cg_keyAttack);
+			fire(cg_padAltAttack, cg_keyAltAttack);
+			fire(cg_padJump, cg_keyJump);
+			fire(cg_padCrouch, cg_keyCrouch);
+			fire(cg_padSprint, cg_keySprint);
+			fire(cg_padReload, cg_keyReloadWeapon);
+			fire(cg_padToolSpade, cg_keyToolSpade);
+			fire(cg_padToolBlock, cg_keyToolBlock);
+			fire(cg_padToolWeapon, cg_keyToolWeapon);
+			fire(cg_padToolGrenade, cg_keyToolGrenade);
+			fire(cg_padPaletteLeft, cg_keyPaletteLeft);
+			fire(cg_padPaletteRight, cg_keyPaletteRight);
+			fire(cg_padPalettePrev, cg_keyPaletteLeft);
+			fire(cg_padPaletteNext, cg_keyPaletteRight);
+			fire(cg_padLimbo, cg_keyLimbo);
+			fire(cg_padScoreboard, cg_keyScoreboard);
+			fire(cg_padToggleStats, cg_keyToggleStats);
+			if (SpecHasToken((std::string)cg_padToolNext, token) && down)
+				view.KeyEvent("PadToolNext", true);
+			if (SpecHasToken((std::string)cg_padToolPrev, token) && down)
+				view.KeyEvent("PadToolPrev", true);
+			if (SpecHasToken((std::string)cg_padMenu, token) && down)
+				view.KeyEvent("Escape", true);
+		}
+
 		void GamepadInput::SendNav(View &view, int x, int y) {
 			if (y < 0)
 				view.KeyEvent("PadUp", true);
@@ -190,6 +317,79 @@ namespace spades {
 			}
 		}
 
+		void GamepadInput::PollGame(View &view, float dt) {
+			SDL_GameController *pad = Active();
+			if (!pad)
+				return;
+			float dead = (float)cg_gamepadDeadzone;
+			if (dead < 0.f)
+				dead = 0.f;
+			if (dead > 0.9f)
+				dead = 0.9f;
+			float exponent = (float)cg_gamepadAimExponent;
+			if (exponent < 0.2f)
+				exponent = 1.f;
+			auto shape = [&](float v) {
+				float mag = std::fabs(v);
+				if (mag <= dead)
+					return 0.f;
+				float sign = v < 0.f ? -1.f : 1.f;
+				float scaled = (mag - dead) / (1.f - dead);
+				return sign * std::pow(scaled, exponent);
+			};
+			bool swap = (int)cg_gamepadSwapSticks != 0;
+			float lx = AxisValue(pad, swap ? SDL_CONTROLLER_AXIS_RIGHTX : SDL_CONTROLLER_AXIS_LEFTX);
+			float ly = AxisValue(pad, swap ? SDL_CONTROLLER_AXIS_RIGHTY : SDL_CONTROLLER_AXIS_LEFTY);
+			float rx = AxisValue(pad, swap ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_RIGHTX);
+			float ry = AxisValue(pad, swap ? SDL_CONTROLLER_AXIS_LEFTY : SDL_CONTROLLER_AXIS_RIGHTY);
+			if (!g_padBindCapture) {
+				float aimX = shape(rx);
+				float aimY = shape(ry);
+				float sens = (float)cg_gamepadSensitivity;
+				if (sens < 0.05f)
+					sens = 1.f;
+				if (aimX != 0.f || aimY != 0.f)
+					view.MouseEvent(aimX * 900.f * sens * dt, aimY * 900.f * sens * dt);
+			}
+
+			auto digital = [&](float axis, const std::string &negKey, const std::string &posKey,
+			                   bool &neg, bool &pos) {
+				float shaped = shape(axis);
+				bool wantNeg = shaped < -0.35f;
+				bool wantPos = shaped > 0.35f;
+				if (wantNeg != neg) {
+					PressActionKey(view, negKey, wantNeg);
+					neg = wantNeg;
+				}
+				if (wantPos != pos) {
+					PressActionKey(view, posKey, wantPos);
+					pos = wantPos;
+				}
+			};
+			if (!g_padBindCapture) {
+				digital(lx, InputForKeySetting((std::string)cg_keyMoveLeft),
+				        InputForKeySetting((std::string)cg_keyMoveRight), moveNegX, movePosX);
+				// Positive left-stick Y is down, which is backward.
+				digital(ly, InputForKeySetting((std::string)cg_keyMoveForward),
+				        InputForKeySetting((std::string)cg_keyMoveBackward), moveNegY, movePosY);
+			}
+
+			auto trigger = [&](SDL_GameControllerAxis axis, const char *token, bool &was) {
+				bool now = AxisValue(pad, axis) > 0.45f;
+				if (now == was)
+					return;
+				was = now;
+				if (g_padBindCapture) {
+					if (now)
+						view.KeyEvent(std::string("PadBtn:") + token, true);
+				} else {
+					DispatchToken(view, token, now);
+				}
+			};
+			trigger(SDL_CONTROLLER_AXIS_TRIGGERLEFT, "LeftTrigger", leftTrigger);
+			trigger(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, "RightTrigger", rightTrigger);
+		}
+
 		void GamepadInput::HandleEvent(const SDL_Event &event, View &view) {
 			if (event.type == SDL_CONTROLLERDEVICEADDED) {
 				OpenIndex(event.cdevice.which);
@@ -197,6 +397,61 @@ namespace spades {
 			}
 			if (event.type == SDL_CONTROLLERDEVICEREMOVED) {
 				CloseInstance(event.cdevice.which);
+				return;
+			}
+			if (event.type == SDL_JOYBUTTONDOWN || event.type == SDL_JOYBUTTONUP) {
+				bool down = event.type == SDL_JOYBUTTONDOWN;
+				SDL_GameController *pad = SDL_GameControllerFromInstanceID(event.jbutton.which);
+				if (pad) {
+					int maxButton = SDL_CONTROLLER_BUTTON_MAX;
+					for (int i = 0; i < maxButton; ++i) {
+						SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForButton(
+						  pad, (SDL_GameControllerButton)i);
+						if (bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON &&
+						    bind.value.button == event.jbutton.button)
+							return;
+					}
+				}
+				std::string token = "Joy" + std::to_string(event.jbutton.button);
+				const char *name = nullptr;
+				if (pad)
+					name = SDL_GameControllerName(pad);
+				else if (SDL_Joystick *joy = SDL_JoystickFromInstanceID(event.jbutton.which))
+					name = SDL_JoystickName(joy);
+				if (!name)
+					name = "(unknown)";
+				SPLog("Gamepad '%s' raw joy button %d %s (not in the GameController mapping)", name,
+				      event.jbutton.button, down ? "down" : "up");
+				debugText = std::string("Controller: ") + name + "\nLast raw joy button: " + token +
+				            " " + (down ? "down" : "up");
+				g_padDebugText = debugText;
+				if (g_padBindCapture) {
+					if (down)
+						view.KeyEvent("PadBtn:" + token, true);
+					return;
+				}
+				if (view.NeedsAbsoluteMouseCoordinate()) {
+					const char *action = nullptr;
+					switch (event.jbutton.button) {
+						case 0: action = "PadAccept"; break;
+						case 1: action = "PadBack"; break;
+						case 2: action = "PadAccept"; break;
+						case 3: action = "PadBack"; break;
+						case 4: action = "PadUp"; break;
+						case 5: action = "PadDown"; break;
+						case 6: action = "PadBack"; break;
+						case 7: action = "PadBack"; break;
+						case 9: action = "PadAccept"; break;
+						case 10: action = "PadBack"; break;
+						default: break;
+					}
+					SPLog("Menu gamepad raw joy button %d %s -> %s", event.jbutton.button,
+					      down ? "down" : "up", action != nullptr ? action : "none");
+					if (down && action != nullptr)
+						view.KeyEvent(action, true);
+					return;
+				}
+				DispatchToken(view, token, down);
 				return;
 			}
 			if (event.type != SDL_CONTROLLERBUTTONDOWN && event.type != SDL_CONTROLLERBUTTONUP)
@@ -239,10 +494,18 @@ namespace spades {
 			}
 			SDL_GameController *pad = SDL_GameControllerFromInstanceID(event.cbutton.which);
 			const char *name = pad ? SDL_GameControllerName(pad) : "(unknown)";
-			SPLog("Gamepad '%s' button %s (%d) %s", name, token, event.cbutton.button,
-			      down ? "down" : "up");
-			debugText = std::string("Controller: ") + name + "\nLast button: " + token + " (" +
-			            std::to_string(event.cbutton.button) + ") " + (down ? "down" : "up");
+			int joyIndex = -1;
+			if (pad) {
+				SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForButton(
+				  pad, (SDL_GameControllerButton)event.cbutton.button);
+				if (bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON)
+					joyIndex = bind.value.button;
+			}
+			SPLog("Gamepad '%s' button %s (sdl %d, joy %d) %s", name, token, event.cbutton.button,
+			      joyIndex, down ? "down" : "up");
+			debugText = std::string("Controller: ") + name + "\nLast button: " + token +
+			            " (sdl " + std::to_string(event.cbutton.button) + ", joy " +
+			            std::to_string(joyIndex) + ") " + (down ? "down" : "up");
 			g_padDebugText = debugText;
 
 			if (g_padBindCapture) {
@@ -255,34 +518,44 @@ namespace spades {
 				return;
 			}
 
-			if (!view.NeedsAbsoluteMouseCoordinate())
+			if (view.NeedsAbsoluteMouseCoordinate()) {
+				const char *action = nullptr;
+				switch (event.cbutton.button) {
+					case SDL_CONTROLLER_BUTTON_A:
+					case SDL_CONTROLLER_BUTTON_X:
+					case SDL_CONTROLLER_BUTTON_LEFTSTICK: action = "PadAccept"; break;
+					case SDL_CONTROLLER_BUTTON_B:
+					case SDL_CONTROLLER_BUTTON_Y:
+					case SDL_CONTROLLER_BUTTON_BACK:
+					case SDL_CONTROLLER_BUTTON_START:
+					case SDL_CONTROLLER_BUTTON_RIGHTSTICK: action = "PadBack"; break;
+					case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: action = "PadUp"; break;
+					case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: action = "PadDown"; break;
+					default: break;
+				}
+				SPLog("Menu gamepad button %s (sdl %d) %s -> %s", token, event.cbutton.button,
+				      down ? "down" : "up", action != nullptr ? action : "none");
+				if (down && action != nullptr)
+					view.KeyEvent(action, true);
 				return;
-
-			const char *action = nullptr;
-			switch (event.cbutton.button) {
-				case SDL_CONTROLLER_BUTTON_A:
-				case SDL_CONTROLLER_BUTTON_X:
-				case SDL_CONTROLLER_BUTTON_LEFTSTICK: action = "PadAccept"; break;
-				case SDL_CONTROLLER_BUTTON_B:
-				case SDL_CONTROLLER_BUTTON_Y:
-				case SDL_CONTROLLER_BUTTON_BACK:
-				case SDL_CONTROLLER_BUTTON_START:
-				case SDL_CONTROLLER_BUTTON_RIGHTSTICK: action = "PadBack"; break;
-				case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: action = "PadUp"; break;
-				case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: action = "PadDown"; break;
-				default: break;
 			}
-			SPLog("Menu gamepad button %s (sdl %d) %s -> %s", token, event.cbutton.button,
-			      down ? "down" : "up", action != nullptr ? action : "none");
-			if (down && action != nullptr)
-				view.KeyEvent(action, true);
+
+			DispatchToken(view, token, down);
 		}
 
 		void GamepadInput::Update(View &view, float dt) {
-			if (g_padBindCapture)
+			bool menu = view.NeedsAbsoluteMouseCoordinate() || g_padBindCapture;
+			if (menu && !wasMenu)
+				ReleaseHeld(view);
+			wasMenu = menu;
+			if (g_padBindCapture) {
+				PollGame(view, 0.f);
 				return;
+			}
 			if (view.NeedsAbsoluteMouseCoordinate())
 				PollMenu(view, dt);
+			else
+				PollGame(view, dt);
 		}
 	} // namespace gui
 } // namespace spades

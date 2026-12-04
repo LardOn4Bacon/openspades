@@ -177,6 +177,8 @@ namespace spades {
 				case SDL_CONTROLLERDEVICEREMOVED:
 				case SDL_CONTROLLERBUTTONDOWN:
 				case SDL_CONTROLLERBUTTONUP:
+				case SDL_JOYBUTTONDOWN:
+				case SDL_JOYBUTTONUP:
 					gamepad.HandleEvent(event, view);
 					break;
 				default: break;

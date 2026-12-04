@@ -57,9 +57,14 @@ namespace spades {
 			std::vector<MenuItem> items;
 
 			Vector2 cursorPos;
+			int focusIndex = 0;
 
 			int selectedTeam;
 			WeaponType selectedWeapon;
+
+			void ApplyFocus();
+			void MoveFocus(int dCol, int dRow);
+			void ActivateFocused();
 
 		public:
 			LimboView(Client *client);

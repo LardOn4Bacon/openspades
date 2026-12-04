@@ -37,6 +37,11 @@ namespace spades {
 			int navX = 0;
 			int navY = 0;
 			float navRepeat = 0.f;
+			bool wasMenu = false;
+			bool leftTrigger = false;
+			bool rightTrigger = false;
+			bool moveNegX = false, movePosX = false, moveNegY = false, movePosY = false;
+			std::vector<std::string> heldKeys;
 			std::string debugText = "No gamepad opened yet.";
 
 			void OpenIndex(int deviceIndex);
@@ -44,6 +49,12 @@ namespace spades {
 			SDL_GameController *Active() const;
 			void SendNav(View &view, int x, int y);
 			void PollMenu(View &view, float dt);
+			void PollGame(View &view, float dt);
+			void DispatchToken(View &view, const std::string &token, bool down);
+			void PressActionKey(View &view, const std::string &key, bool down);
+			void ReleaseHeld(View &view);
+			static std::string InputForKeySetting(const std::string &setting);
+			static bool SpecHasToken(const std::string &spec, const std::string &token);
 
 		public:
 			~GamepadInput();

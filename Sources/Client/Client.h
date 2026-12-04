@@ -99,6 +99,7 @@ namespace spades {
 
 			FPSCounter fpsCounter;
 			FPSCounter upsCounter;
+			float lastFrameDt = 0.f;
 
 			std::unique_ptr<NetClient> net;
 			std::string playerName;

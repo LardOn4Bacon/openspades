@@ -18,6 +18,7 @@
 
  */
 
+#include <algorithm>
 #include <sstream>
 
 #include "Client.h"
@@ -99,7 +100,79 @@ namespace spades {
 			cursorPos.y = std::min(cursorPos.y, h);
 		}
 
+		void LimboView::ApplyFocus() {
+			if (items.empty())
+				return;
+			if (focusIndex < 0)
+				focusIndex = 0;
+			if (focusIndex >= (int)items.size())
+				focusIndex = (int)items.size() - 1;
+			MenuItem &item = items[focusIndex];
+			cursorPos.x = item.rect.GetMinX() + item.rect.GetWidth() * 0.5f;
+			cursorPos.y = item.rect.GetMinY() + item.rect.GetHeight() * 0.5f;
+			for (size_t i = 0; i < items.size(); i++) {
+				MenuItem &it = items[i];
+				it.hover = it.visible && (it.rect && cursorPos);
+			}
+		}
+
+		void LimboView::MoveFocus(int dCol, int dRow) {
+			int col = 0;
+			int row = 0;
+			if (focusIndex <= 2) {
+				col = 0;
+				row = focusIndex;
+			} else if (focusIndex <= 5) {
+				col = 1;
+				row = focusIndex - 3;
+			} else {
+				col = 2;
+				row = 0;
+			}
+			col += dCol;
+			row += dRow;
+			if (col < 0)
+				col = 0;
+			if (col > 2)
+				col = 2;
+			if (selectedTeam == 2 && col == 1)
+				col = dCol > 0 ? 2 : 0;
+			if (col == 0)
+				row = std::max(0, std::min(2, row));
+			else if (col == 1)
+				row = std::max(0, std::min(2, row));
+			else
+				row = 0;
+			focusIndex = col == 0 ? row : col == 1 ? 3 + row : 6;
+			ApplyFocus();
+		}
+
+		void LimboView::ActivateFocused() {
+			ApplyFocus();
+			KeyEvent("LeftMouseButton");
+		}
+
 		void LimboView::KeyEvent(const std::string &key) {
+			if (key == "PadUp" || key == "Up") {
+				MoveFocus(0, -1);
+				return;
+			}
+			if (key == "PadDown" || key == "Down") {
+				MoveFocus(0, 1);
+				return;
+			}
+			if (key == "PadLeft" || key == "Left") {
+				MoveFocus(-1, 0);
+				return;
+			}
+			if (key == "PadRight" || key == "Right") {
+				MoveFocus(1, 0);
+				return;
+			}
+			if (key == "PadAccept" || key == "Enter") {
+				ActivateFocused();
+				return;
+			}
 			if (key == "LeftMouseButton") {
 				for (size_t i = 0; i < items.size(); i++) {
 					MenuItem &item = items[i];

@@ -372,6 +372,7 @@ namespace spades {
 		void Client::RunFrame(float dt) {
 			SPADES_MARK_FUNCTION();
 
+			lastFrameDt = dt;
 			fpsCounter.MarkFrame();
 
 			if (frameToRendererInit > 0) {
