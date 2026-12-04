@@ -1,3 +1,149 @@
+# Retroid Pocket 6 rear buttons (InputPlumber)
+
+Measured on the device: `gpio-keys` (`event2`) reports `KEY_VOLUMEUP`, `BTN_C` (306), and `BTN_Z` (309). InputPlumber holds that node (`EVIOCGRAB`). Pressing the rear buttons produces no evdev events on the virtual Xbox pad (`event8`, `045e:0b12`, name `Microsoft Xbox Series S|X Controller`) and none on `InputPlumber Keyboard` (`event6`). The same pad does report `BTN_SOUTH` for the A button. The buttons are dropped inside InputPlumber. This build of the game does not read `/dev/input` itself.
+
+The notes below are from InputPlumber `0f4b199` (release 0.85.0) and SDL `2.32.10` (the version `ci/fedora-aarch64-build.sh` builds).
+
+## Why the Series pad stays silent
+
+`BTN_C` is not a capability. In `src/input/event/evdev.rs` the key match has no `BTN_C` arm, so it falls through to `Capability::NotImplemented`. `process_event` then returns without sending it. `BTN_Z` is `GamepadButton::QuickAccess`, not a paddle. A capability map on the source runs before that fallback (`src/input/source/evdev/gamepad.rs`): a mapped code is translated, and an unmapped code still takes the fallback.
+
+`rsinput_type1` (`rootfs/usr/share/inputplumber/capability_maps/rsinput_type1.yaml`) maps `BTN_Z` to `LeftPaddle1` and `BTN_C` to `RightPaddle1`. Those two capabilities are not on the `xbox-series` target. `get_model_capabilties("xbox-series")` in `src/input/target/xpad.rs` adds `Screenshot` only. `LeftPaddle1`, `LeftPaddle2`, `RightPaddle1`, and `RightPaddle2` are added only for `xbox-elite`. `targets.rs` `write_event` sends an event only to a target that lists that capability, and otherwise traces "No target devices capable of handling this event" and returns. That matches a grabbed `gpio-keys` node whose rear buttons never appear on `event8` or `event6`. The same drop is why `50-onexplayer_apex.yaml` was switched to `xbox-elite` in commit `ce610fe`: paddle capabilities "under xbox-series [are] silently dropped".
+
+`xbox-series` is the node on this machine. `create_virtual_device` names it `Microsoft Xbox Series S|X Controller` and uses USB id `045e:0b12` (`BusType(3)`, vendor `0x045e`, product `0x0b12`). It inserts `BTN_TRIGGER_HAPPY1` through `BTN_TRIGGER_HAPPY4` into the key bitmap for every model, including Series. Nothing in `event_codes_from_capability` emits those four codes for a paddle. Paddle capabilities emit:
+
+| Capability | evdev code |
+| --- | --- |
+| `RightPaddle1` | `BTN_TRIGGER_HAPPY5` |
+| `RightPaddle2` | `BTN_TRIGGER_HAPPY6` |
+| `LeftPaddle1` | `BTN_TRIGGER_HAPPY7` |
+| `LeftPaddle2` | `BTN_TRIGGER_HAPPY8` |
+
+`xbox-elite` is the target that both lists those capabilities and inserts `BTN_TRIGGER_HAPPY5` through `BTN_TRIGGER_HAPPY8`. Its uinput name is `Microsoft X-Box One Elite 2 pad`, id `045e:0b00`. Upstream `50-ayn_odin2.yaml` already targets `xbox-elite` and attaches a source named `gpio-keys-paddles` with `capability_map_id: rsinput1`. This machine's node is named `gpio-keys`, and the live virtual pad is the Series target, so that upstream file is not the config that is running.
+
+Config files are read from `/etc/inputplumber/devices.d` and `/usr/share/inputplumber/devices`, and capability maps from `/usr/share/inputplumber/capability_maps` and `/etc/inputplumber/capability_maps.d` (`src/config/path.rs`). Files are sorted by filename. The first composite config that matches the machine and the new source device claims that device (`src/input/manager.rs`, `on_source_device_added`). A later config then sees the source as already in use. Capability maps are stored by `id`; a later file with the same `id` replaces the earlier one (`src/config/capability_map.rs`).
+
+## User config
+
+Do this on the handheld. It does not change the game.
+
+1. See which composite is active and which file it came from:
+
+```bash
+inputplumber devices list
+inputplumber device 0 info
+inputplumber device 0 targets list
+```
+
+`targets list` on this hardware shows `xbox-series`. `device 0 info` prints the composite `Name`. The usage docs find that file with a fixed-string search of the same `name:` line, for example `grep -R -l -F 'name: AYN Odin 2' /usr/share/inputplumber/devices /etc/inputplumber/devices.d`. Use the name from `device 0 info`, not a guessed one. Keep that file's `matches:` block and its existing gamepad source. The steps below only add the `gpio-keys` source and change the target.
+
+2. Write the capability map. `BTN_Z` and `BTN_C` are the only rear-button codes on `event2`. `KEY_VOLUMEUP` is not in this map, so it still follows the unmapped path.
+
+```bash
+sudo mkdir -p /etc/inputplumber/capability_maps.d
+sudo tee /etc/inputplumber/capability_maps.d/rp6-gpio-paddles.yaml >/dev/null <<'EOF'
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ShadowBlip/InputPlumber/main/rootfs/usr/share/inputplumber/schema/capability_map_v2.json
+version: 2
+kind: CapabilityMap
+name: RP6 gpio-keys paddles
+id: rp6-gpio-paddles
+mapping:
+  - name: BTN_Z to LeftPaddle1
+    source_events:
+      - evdev:
+          event_type: KEY
+          event_code: BTN_Z
+          value_type: button
+    target_event:
+      gamepad:
+        button: LeftPaddle1
+  - name: BTN_C to RightPaddle1
+    source_events:
+      - evdev:
+          event_type: KEY
+          event_code: BTN_C
+          value_type: button
+    target_event:
+      gamepad:
+        button: RightPaddle1
+EOF
+```
+
+3. Copy the live composite to a filename that sorts first, then set the target and the `gpio-keys` source. Replace `STOCK.yaml` with the path from step 1.
+
+```bash
+sudo mkdir -p /etc/inputplumber/devices.d
+sudo cp STOCK.yaml /etc/inputplumber/devices.d/00-rp6-rear-paddles.yaml
+```
+
+In `00-rp6-rear-paddles.yaml`:
+
+- Set `target_devices` to `xbox-elite` (remove `xbox-series` if that is the only gamepad target).
+- Add this source next to the existing gamepad source. The name is `gpio-keys`, which is the node evtest showed, not `gpio-keys-paddles`.
+
+```yaml
+  - group: gamepad
+    capability_map_id: rp6-gpio-paddles
+    evdev:
+      name: gpio-keys
+      handler: event*
+```
+
+4. Restart and check the target id:
+
+```bash
+sudo systemctl restart inputplumber
+inputplumber device 0 targets list
+```
+
+The gamepad row must be `xbox-elite`. If it is still `xbox-series`, `00-rp6-rear-paddles.yaml` did not claim the devices (the `matches:` block does not fit this machine, or another file sorts earlier). `inputplumber device 0 info` shows the source list; `gpio-keys` has to be on it.
+
+5. Verify with evtest. The event number changes after the restart. Select the device named `Microsoft X-Box One Elite 2 pad`, not the old Series node and not `InputPlumber Keyboard`.
+
+```bash
+sudo evtest
+```
+
+Press one rear button at a time.
+
+- `BTN_Z` is `LeftPaddle1`, which this target emits as `BTN_TRIGGER_HAPPY7` (press value 1, release value 0).
+- `BTN_C` is `RightPaddle1`, emitted as `BTN_TRIGGER_HAPPY5`.
+
+`BTN_TRIGGER_HAPPY6` and `BTN_TRIGGER_HAPPY8` stay unused. There are only two gpio-keys buttons. `KEY_VOLUMEUP` is unchanged by this map.
+
+## What SDL and the game see
+
+SDL 2.32.10 does not treat `BTN_TRIGGER_HAPPY1`–`4` as paddles. The built-in `Xbox Series X Controller` string for `050000005e040000120b000000783f80` (`src/joystick/SDL_gamecontrollerdb.h`) has no `paddle` fields. The Linux backend maps paddles only when the vendor is Microsoft (`0x045e`) and the key bitmap has all of `BTN_TRIGGER_HAPPY5` through `BTN_TRIGGER_HAPPY8` (`src/joystick/linux/SDL_sysjoystick.c`):
+
+| SDL button | evdev code | InputPlumber capability | gpio-keys code |
+| --- | --- | --- | --- |
+| `SDL_CONTROLLER_BUTTON_PADDLE1` | `BTN_TRIGGER_HAPPY5` | `RightPaddle1` | `BTN_C` |
+| `SDL_CONTROLLER_BUTTON_PADDLE2` | `BTN_TRIGGER_HAPPY7` | `LeftPaddle1` | `BTN_Z` |
+| `SDL_CONTROLLER_BUTTON_PADDLE3` | `BTN_TRIGGER_HAPPY6` | `RightPaddle2` | none |
+| `SDL_CONTROLLER_BUTTON_PADDLE4` | `BTN_TRIGGER_HAPPY8` | `LeftPaddle2` | none |
+
+The header comments in `include/SDL_gamecontroller.h` describe Elite paddle positions. The table above is the assignment in `SDL_sysjoystick.c`, which is what this binary runs.
+
+`Sources/Gui/GamepadInput.cpp` dispatches those SDL buttons as `Paddle1`–`Paddle4`. The defaults are:
+
+| SDL button | config token | default action |
+| --- | --- | --- |
+| `PADDLE1` (`BTN_C`) | `cg_padToolSpade` (`RightStick,Paddle1`) | spade |
+| `PADDLE2` (`BTN_Z`) | `cg_padToolGrenade` (`Paddle2`) | grenade |
+| `PADDLE3` | `cg_padToolBlock` (`Paddle3`) | block, no rear button |
+| `PADDLE4` | `cg_padToolWeapon` (`Paddle4`) | weapon, no rear button |
+
+After the Elite pad is the one SDL opens, the two rear buttons use those default tool binds. No game change is required for that.
+
+## Sources
+
+- InputPlumber 0.85.0, commit `0f4b1995e9427463ac8af68ddcf316d07ca8a4dd`: `src/input/target/xpad.rs`, `src/input/event/evdev.rs`, `src/input/source/evdev/gamepad.rs`, `src/input/composite_device/targets.rs`, `src/input/composite_device/mod.rs`, `src/input/manager.rs`, `src/config/path.rs`, `src/config/capability_map.rs`, `rootfs/usr/share/inputplumber/capability_maps/rsinput_type1.yaml`, `rootfs/usr/share/inputplumber/devices/50-ayn_odin2.yaml`
+- Commit `ce610fef8613aecd060762f6606d334698cf9534` (`xbox-series` drops paddle capabilities)
+- Usage: <https://shadowblip.github.io/InputPlumber/usage/>
+- SDL 2.32.10: `src/joystick/linux/SDL_sysjoystick.c`, `src/joystick/SDL_gamecontrollerdb.h`, `include/SDL_gamecontroller.h` at tag `release-2.32.10`
+
+---
+
 # Porting notes: Retroid Pocket 6 on Armada OS
 
 This fork (`LardOn4Bacon/openspades`) is an independent port of OpenSpades. v1 target: the Retroid Pocket 6 running Armada OS (arm64), controller-first, with online play on public servers. This file is the plan. It does not change the game.
