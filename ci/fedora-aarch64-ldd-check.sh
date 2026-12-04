@@ -11,8 +11,10 @@ if [ "$(uname -m)" != "aarch64" ]; then
 	exit 1
 fi
 
+# libOpenGL.so.0 is libglvnd-opengl. mesa-libGL pulls libglvnd-glx
+# (libGLX.so.0) and not that package.
 dnf install -y --setopt=install_weak_deps=False \
-	mesa-libGL mesa-libEGL \
+	mesa-libGL mesa-libEGL libglvnd-opengl \
 	libXext libX11 libXrandr libXcursor libXfixes libXi \
 	libxkbcommon libwayland-client libwayland-cursor \
 	alsa-lib binutils
