@@ -1,9 +1,9 @@
 #!/bin/bash
-# Start the packaged binary under Xvfb and llvmpipe.
-# 0.1.5-beta forces the startup window (package build 0 < 4), so the
-# frame loop of that window is the UI this job can reach. The non-free
-# pak is downloaded only into this container so SquareFontBig.png exists.
-# It is not copied into the uploaded archive.
+# Start the packaged binary under Xvfb and llvmpipe, then under headless
+# Weston. OPENSPADES_SKIP_STARTUP leaves the beta startup window and
+# OPENSPADES_FORCE_GC runs full garbage-collection cycles on the main
+# screen. The non-free pak is downloaded only into this container so
+# SquareFontBig.png exists. It is not copied into the uploaded archive.
 set -euo pipefail
 
 if [ "$(uname -m)" != "aarch64" ]; then
@@ -44,7 +44,7 @@ run_ui() {
 	cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
 	# llvmpipe rejects vsync and an accelerated-only visual. The device
 	# driver accepts the defaults.
-	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\ncl_showStartupWindow: 0\n' \
+	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\n' \
 		"$renderer" >"$home/openspades/Resources/SPConfig.cfg"
 
 	log="/tmp/openspades-ui-$name.txt"
@@ -57,6 +57,8 @@ run_ui() {
 		SDL_VIDEODRIVER=x11 \
 		LIBGL_ALWAYS_SOFTWARE=1 \
 		GALLIUM_DRIVER=llvmpipe \
+		OPENSPADES_SKIP_STARTUP=1 \
+		OPENSPADES_FORCE_GC=1 \
 		timeout 25 "$root/bin/openspades" >"$log" 2>&1
 	code=$?
 	set -e
@@ -69,6 +71,14 @@ run_ui() {
 	msg="$home/openspades/Resources/SystemMessages.log"
 	if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
 		echo "$name run died on a signal." >&2
+		exit 1
+	fi
+	if ! grep -F 'Starting main screen' "$log" "$msg"; then
+		echo "$name run did not reach the main screen." >&2
+		exit 1
+	fi
+	if ! grep -F 'GC cycle finished' "$log" "$msg"; then
+		echo "$name run did not finish a GC cycle." >&2
 		exit 1
 	fi
 	if ! grep -F 'Starting Client Loop' "$log"; then
@@ -117,7 +127,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\ncl_showStartupWindow: 0\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-wayland.txt
 set +e
@@ -129,6 +139,8 @@ env XDG_RUNTIME_DIR="$runtime" \
 	SDL_VIDEODRIVER=wayland \
 	LIBGL_ALWAYS_SOFTWARE=1 \
 	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_FORCE_GC=1 \
 	timeout 25 "$root/bin/openspades" >"$log" 2>&1
 code=$?
 set -e
@@ -154,6 +166,14 @@ if ! grep -F 'GLEW init returned code 4' "$log" "$msg"; then
 fi
 if ! grep -F 'starting SDLGLDevice' "$log" "$msg"; then
 	echo "Wayland run did not construct the GL device." >&2
+	exit 1
+fi
+if ! grep -F 'Starting main screen' "$log" "$msg"; then
+	echo "Wayland run did not reach the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'GC cycle finished' "$log" "$msg"; then
+	echo "Wayland run did not finish a GC cycle." >&2
 	exit 1
 fi
 if ! grep -F 'Starting Client Loop' "$log" "$msg"; then

@@ -122,6 +122,19 @@ namespace spades {
 			SPLog("starting SDLGLDevice");
 
 			SDL_GetWindowSize(window, &w, &h);
+			int drawableW = w;
+			int drawableH = h;
+			if (SDL_GL_GetDrawableSize(window, &drawableW, &drawableH) == 0 && drawableW > 0 &&
+			    drawableH > 0) {
+				SPLog("Window size %d x %d, drawable size %d x %d", w, h, drawableW, drawableH);
+				// HiDPI and a Wayland scale factor make the drawable larger
+				// than the window. A viewport based on the window size draws
+				// the menu into the bottom-left of the buffer.
+				w = drawableW;
+				h = drawableH;
+			} else {
+				SPLog("Window size %d x %d", w, h);
+			}
 			context = SDL_GL_CreateContext(s);
 			if (!context) {
 				const char *err = SDL_GetError();
@@ -167,6 +180,11 @@ namespace spades {
 			requireEntry(reinterpret_cast<const void *>(glGenFramebuffers), "glGenFramebuffers");
 #endif
 			SPLog("GLEW initialized");
+			int alphaBits = -1;
+			SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alphaBits);
+			SPLog("GL alpha size %d", alphaBits);
+			glClearColor(0.f, 0.f, 0.f, 1.f);
+			glClear(GL_COLOR_BUFFER_BIT);
 
 			SPLog("--- OpenGL Renderer Info ---");
 			const char *ret;

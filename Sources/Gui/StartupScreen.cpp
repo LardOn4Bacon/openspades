@@ -32,6 +32,9 @@
 #include <ScriptBindings/Config.h>
 #include <ScriptBindings/ScriptFunction.h>
 
+SPADES_SETTING(r_videoWidth);
+SPADES_SETTING(r_videoHeight);
+
 namespace spades {
 	namespace gui {
 		StartupScreen::StartupScreen(Handle<client::IRenderer> r, Handle<client::IAudioDevice> a,
@@ -304,7 +307,17 @@ namespace spades {
 			public:
 				ConcreteRunner(StartupScreenHelper *helper) : helper(helper) {}
 				bool RunAndGetStartFlag() {
-					this->Run(800, 480);
+					// 800x480 was a small window in the corner of a 1080p
+					// panel. The runner replaces this with the desktop mode
+					// when fullscreen is on.
+					int w = (int)r_videoWidth;
+					int h = (int)r_videoHeight;
+					if (w < 640)
+						w = 1920;
+					if (h < 480)
+						h = 1080;
+					SPLog("Startup screen size %d x %d", w, h);
+					this->Run(w, h);
 					return view->startRequested;
 				}
 			};

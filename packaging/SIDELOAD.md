@@ -59,7 +59,7 @@ Launch from Desktop Mode or Game Mode, not from an SSH shell that has no display
 ~/OpenSpades/openspades.sh
 ```
 
-The launcher writes `r_renderer: gl` into `SPConfig.cfg` on every start. To keep the software renderer, launch with `OPENSPADES_RENDERER=sw`. When `WAYLAND_DISPLAY` is set and `SDL_VIDEODRIVER` is not, the launcher selects SDL's Wayland driver.
+The launcher writes `r_renderer: gl` into `SPConfig.cfg` on every start. To keep the software renderer, launch with `OPENSPADES_RENDERER=sw`. It also writes `r_fullscreen: 1`, `r_videoWidth: 1920`, and `r_videoHeight: 1080` so the window matches the Pocket's panel. Override those with `OPENSPADES_FULLSCREEN`, `OPENSPADES_WIDTH`, and `OPENSPADES_HEIGHT`. When `WAYLAND_DISPLAY` is set and `SDL_VIDEODRIVER` is not, the launcher selects SDL's Wayland driver. An explicit `SDL_VIDEODRIVER`, including `SDL_VIDEODRIVER=x11`, is left as set.
 
 The script needs the network once, to fetch the official paks into `~/.local/share/openspades/Resources/`. It also writes a desktop entry at `~/.local/share/applications/openspades-armada.desktop`. After that, OpenSpades shows up in the Plasma menu.
 

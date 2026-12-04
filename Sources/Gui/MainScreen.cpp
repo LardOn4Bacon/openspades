@@ -26,6 +26,9 @@
 #include <Core/Strings.h>
 #include <ScriptBindings/Config.h>
 #include <ScriptBindings/ScriptFunction.h>
+#include <ScriptBindings/ScriptManager.h>
+
+#include <cstdlib>
 
 namespace spades {
 	namespace gui {
@@ -269,6 +272,17 @@ namespace spades {
 			c->SetObject(&*ui);
 			c->SetArgFloat(0, dt);
 			c.ExecuteChecked();
+
+			// The device crash was the GC freeing a live font during a
+			// script frame. The CI run asks for a few full cycles here.
+			static int gcPasses = 0;
+			if (gcPasses < 4 && std::getenv("OPENSPADES_FORCE_GC") != nullptr) {
+				++gcPasses;
+				asIScriptEngine *engine = ScriptManager::GetInstance()->GetEngine();
+				engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE |
+				                       asGC_DESTROY_GARBAGE);
+				SPLog("GC cycle finished");
+			}
 		}
 
 		void MainScreen::RunFrameLate(float dt) {

@@ -19,6 +19,7 @@
  */
 
 #include <algorithm> //std::sort
+#include <cstdlib>
 #include <memory>
 #include <regex>
 
@@ -637,12 +638,17 @@ int main(int argc, char **argv) {
 		pumpEvents();
 
 		// make sure the user sees the "pre-release version" text
+		bool skipStartup = std::getenv("OPENSPADES_SKIP_STARTUP") != nullptr;
 		bool forceStartupWindow =
+		  !skipStartup &&
 		  spades::PackageUpdateManager::GetInstance().GetCurrentVersionInfo().build < 4;
+		if (skipStartup)
+			SPLog("Skipping startup window");
 
 		// everything is now ready!
 		if (!g_autoconnect) {
-			if (!((int)cl_showStartupWindow != 0 || splashWindow->IsStartupScreenRequested() ||
+			if (skipStartup ||
+			    !((int)cl_showStartupWindow != 0 || splashWindow->IsStartupScreenRequested() ||
 			      forceStartupWindow)) {
 				splashWindow.reset();
 

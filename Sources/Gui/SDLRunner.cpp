@@ -453,6 +453,10 @@ namespace spades {
 				switch (rtype) {
 					case RendererType::GL:
 						sdlFlags = SDL_WINDOW_OPENGL;
+						// A framebuffer with alpha is composited as a
+						// see-through window by XWayland, KDE, and Gamescope.
+						SDL_SetHint(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, "0");
+						SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
 						SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 						SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
 						if (!r_allowSoftwareRendering)
@@ -469,15 +473,26 @@ namespace spades {
 					case RendererType::SW: sdlFlags = 0; break;
 				}
 
-				if (!m_hasSystemMenu) {
-					if (r_fullscreen)
-						sdlFlags |= SDL_WINDOW_FULLSCREEN;
-
-#ifdef __MACOSX__
-					if (!r_fullscreen)
-						sdlFlags |= SDL_WINDOW_BORDERLESS;
-#endif
+				SPLog("Fullscreen requested: %s", (int)r_fullscreen != 0 ? "yes" : "no");
+				if ((int)r_fullscreen != 0) {
+					SDL_DisplayMode desk;
+					if (SDL_GetDesktopDisplayMode(0, &desk) == 0 && desk.w >= 640 &&
+					    desk.h >= 480) {
+						SPLog("Desktop display mode %d x %d at %d Hz", desk.w, desk.h,
+						      desk.refresh_rate);
+						width = desk.w;
+						height = desk.h;
+					}
+					// Desktop fullscreen follows the compositor's mode, including
+					// a 1920x1080 handheld panel. Exclusive fullscreen left an
+					// 800x480 startup window in the corner.
+					sdlFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 				}
+				sdlFlags |= SDL_WINDOW_ALLOW_HIGHDPI;
+#ifdef __MACOSX__
+				if (!m_hasSystemMenu && !r_fullscreen)
+					sdlFlags |= SDL_WINDOW_BORDERLESS;
+#endif
 
 				window = SDL_CreateWindow(caption.c_str(), SDL_WINDOWPOS_CENTERED,
 				                          SDL_WINDOWPOS_CENTERED, width, height, sdlFlags);

@@ -29,14 +29,27 @@ fi
 
 # A launch with no display used to save r_renderer=sw. Put gl back unless
 # OPENSPADES_RENDERER is set (for example OPENSPADES_RENDERER=sw).
+# The same pass pins a 1920x1080 fullscreen desktop window. Override with
+# OPENSPADES_FULLSCREEN, OPENSPADES_WIDTH, and OPENSPADES_HEIGHT.
 renderer=${OPENSPADES_RENDERER:-gl}
-if [ -f "$RES/SPConfig.cfg" ] && grep -q '^r_renderer:' "$RES/SPConfig.cfg"; then
-	tmp=$(mktemp)
-	sed "s/^r_renderer:.*/r_renderer: $renderer/" "$RES/SPConfig.cfg" >"$tmp"
-	mv "$tmp" "$RES/SPConfig.cfg"
-else
-	printf 'r_renderer: %s\n' "$renderer" >>"$RES/SPConfig.cfg"
-fi
+fullscreen=${OPENSPADES_FULLSCREEN:-1}
+video_width=${OPENSPADES_WIDTH:-1920}
+video_height=${OPENSPADES_HEIGHT:-1080}
+set_cfg() {
+	key=$1
+	val=$2
+	if [ -f "$RES/SPConfig.cfg" ] && grep -q "^${key}:" "$RES/SPConfig.cfg"; then
+		tmp=$(mktemp)
+		sed "s/^${key}:.*/${key}: ${val}/" "$RES/SPConfig.cfg" >"$tmp"
+		mv "$tmp" "$RES/SPConfig.cfg"
+	else
+		printf '%s: %s\n' "$key" "$val" >>"$RES/SPConfig.cfg"
+	fi
+}
+set_cfg r_renderer "$renderer"
+set_cfg r_fullscreen "$fullscreen"
+set_cfg r_videoWidth "$video_width"
+set_cfg r_videoHeight "$video_height"
 
 if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
 	uid=$(id -u)
