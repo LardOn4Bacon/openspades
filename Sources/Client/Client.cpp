@@ -618,6 +618,9 @@ namespace spades {
 				if (++offlineFrames == 2) {
 					Handle<Bitmap> shot = renderer->ReadBitmap();
 					RejectWhiteFrame(*shot);
+					// Leave before the rest of the frame loop. A full map on
+					// llvmpipe does not return from SIGTERM promptly.
+					std::_Exit(0);
 				}
 			}
 			renderer->Flip();

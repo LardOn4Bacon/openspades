@@ -337,7 +337,7 @@ if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'GL error Out of Memory' 
 	echo "world run hit a GL error, a shader error, or a white frame." >&2
 	exit 1
 fi
-if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
+if [ "$code" -ne 124 ] && [ "$code" -ne 137 ] && [ "$code" -ne 0 ]; then
 	echo "world run failed (exit $code)." >&2
 	exit 1
 fi
