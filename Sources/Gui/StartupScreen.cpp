@@ -31,7 +31,7 @@
 #include <Gui/SDLRunner.h>
 #include <ScriptBindings/Config.h>
 #include <ScriptBindings/ScriptFunction.h>
-#include <ScriptBindings/ScriptManager.h>
+#include <cstdlib>
 
 SPADES_SETTING(r_videoWidth);
 SPADES_SETTING(r_videoHeight);
@@ -186,6 +186,8 @@ namespace spades {
 
 		bool StartupScreen::WantsToBeClosed() {
 			SPADES_MARK_FUNCTION();
+			if (startRequested)
+				return true;
 			if (!ui) {
 				return false;
 			}
@@ -221,6 +223,16 @@ namespace spades {
 
 		void StartupScreen::RunFrame(float dt) {
 			SPADES_MARK_FUNCTION();
+
+			const char *autoStart = std::getenv("OPENSPADES_AUTO_START");
+			if (autoStart != nullptr && autoStart[0] != '\0' && autoStart[0] != '0' &&
+			    !startRequested) {
+				static int frames = 0;
+				if (++frames >= 8) {
+					SPLog("Auto-starting past the startup window");
+					Start();
+				}
+			}
 
 			ScopedPrivilegeEscalation privilege;
 			static ScriptFunction func("StartupScreenUI", "void RunFrame(float)");
@@ -330,15 +342,8 @@ namespace spades {
 				startFlag = runner.RunAndGetStartFlag();
 			}
 
-			if (startFlag) {
-				// Collect the startup UI now, while its GL context is still the
-				// current one. A later collection deletes that renderer's
-				// textures into the main screen's context.
-				asIScriptEngine *engine = ScriptManager::GetInstance()->GetEngine();
-				engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE | asGC_DESTROY_GARBAGE);
-				SPLog("Startup screen GC finished");
+			if (startFlag)
 				spades::StartMainScreen();
-			}
 		}
 	} // namespace gui
 } // namespace spades

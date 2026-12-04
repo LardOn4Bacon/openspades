@@ -40,6 +40,7 @@
 #include <Core/Math.h>
 #include <Core/Settings.h>
 #include <Draw/GLRenderer.h>
+#include <ScriptBindings/ScriptManager.h>
 #include <Draw/SWPort.h>
 #include <Draw/SWRenderer.h>
 #include <OpenSpades.h>
@@ -613,6 +614,12 @@ namespace spades {
 					// the indeterministic nature of AngelScript's tracing GC, so we explicitly
 					// break such references right now.
 					windowReference->Dispose();
+					// Drop script cycles that still hold this renderer while
+					// its window is alive. SDL_Quit below destroys every window.
+					asIScriptEngine *engine = ScriptManager::GetInstance()->GetEngine();
+					engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE |
+					                       asGC_DESTROY_GARBAGE);
+					SPLog("Collected script objects before window teardown");
 				}
 			} catch (...) {
 				SDL_Quit();

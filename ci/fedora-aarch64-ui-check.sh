@@ -506,7 +506,6 @@ env XDG_RUNTIME_DIR="$runtime" \
 	timeout -k 10 25 "$root/bin/openspades" >"$log" 2>&1
 code=$?
 set -e
-kill "$weston_pid" >/dev/null 2>&1 || true
 echo "=== wayland renderer exit $code ==="
 cat "$log"
 echo "=== wayland SystemMessages.log ==="
@@ -564,3 +563,89 @@ if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
 fi
 forbid_stale_images "$log" "$msg" "wayland"
 echo "Wayland UI check passed."
+
+# The device launches via openspades.sh, shows the startup window, then the
+# main screen. That second context is where a leftover startup renderer used
+# to delete the menu's textures. Do not set OPENSPADES_SKIP_STARTUP.
+home=/tmp/ui-launcher
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 1\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-launcher.txt
+set +e
+cd "$root"
+env XDG_RUNTIME_DIR="$runtime" \
+	WAYLAND_DISPLAY=wayland-0 \
+	XDG_DATA_HOME="$home" \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_FULLSCREEN=0 \
+	OPENSPADES_WIDTH=1280 \
+	OPENSPADES_HEIGHT=720 \
+	OPENSPADES_AUTO_START=1 \
+	OPENSPADES_MAP_DELAY=32886 \
+	OPENSPADES_CONNECT_AFTER=127.0.0.1:32886 \
+	timeout -k 10 180 "$root/openspades.sh" >"$log" 2>&1
+code=$?
+set -e
+kill "$weston_pid" >/dev/null 2>&1 || true
+echo "=== launcher exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== launcher SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "launcher run died on a signal." >&2
+	exit 1
+fi
+if grep -F 'SDL_GL_MakeCurrent failed' "$log" "$msg"; then
+	echo "launcher run failed to bind a renderer's own context." >&2
+	exit 1
+fi
+if grep -F 'Unhandled exception' "$log" "$msg" || grep -F 'Error while running a game client' "$log" "$msg"; then
+	echo "launcher run hit a script exception." >&2
+	exit 1
+fi
+if ! grep -F 'Starting startup window' "$log" "$msg"; then
+	echo "launcher run did not show the startup window." >&2
+	exit 1
+fi
+if ! grep -F 'Auto-starting past the startup window' "$log" "$msg"; then
+	echo "launcher run did not leave the startup window." >&2
+	exit 1
+fi
+if ! grep -F 'Starting main screen' "$log" "$msg"; then
+	echo "launcher run did not reach the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'Collected script objects before window teardown' "$log" "$msg"; then
+	echo "launcher run tore the window down before collecting the startup UI." >&2
+	exit 1
+fi
+if ! grep -F 'Foreign context renderer dropped' "$log" "$msg"; then
+	echo "launcher run did not exercise a second GL context." >&2
+	exit 1
+fi
+if ! grep -F 'Draw2DWithoutWorld frame 5' "$log" "$msg"; then
+	echo "launcher run did not draw a loading frame with text." >&2
+	exit 1
+fi
+if ! grep -F 'Main screen after disconnect' "$log" "$msg"; then
+	echo "launcher run did not return to the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'Join cycle test passed' "$log" "$msg"; then
+	echo "launcher run did not finish the join cycle (exit $code)." >&2
+	exit 1
+fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg"; then
+	echo "launcher run produced a GL error." >&2
+	exit 1
+fi
+forbid_stale_images "$log" "$msg" "launcher"
+echo "Launcher UI check passed."

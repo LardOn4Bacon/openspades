@@ -58,8 +58,9 @@ namespace spades {
 
 		public:
 			SDLGLDevice(SDL_Window *);
-			void BeginContext() override;
+			bool BeginContext() override;
 			void EndContext() override;
+			bool BeginDelete(const char *what);
 
 			void DepthRange(Float near, Float far) override;
 			void Viewport(Integer x, Integer y, Sizei width, Sizei height) override;

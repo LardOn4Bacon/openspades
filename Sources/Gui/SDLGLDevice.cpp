@@ -277,7 +277,11 @@ namespace spades {
 
 		SDLGLDevice::~SDLGLDevice() { SDL_GL_DeleteContext(context); }
 
-		void SDLGLDevice::BeginContext() {
+		bool SDLGLDevice::BeginContext() {
+			if (window == nullptr || context == nullptr) {
+				SPLog("SDL_GL_MakeCurrent failed: context has no window");
+				return false;
+			}
 			if (contextDepth == 0) {
 				SDL_GLContext current = SDL_GL_GetCurrentContext();
 				if (current != context) {
@@ -286,12 +290,22 @@ namespace spades {
 					if (SDL_GL_MakeCurrent(window, context) != 0) {
 						SPLog("SDL_GL_MakeCurrent failed: %s", SDL_GetError());
 						savedContext = nullptr;
+						savedWindow = nullptr;
+						return false;
 					}
 				} else {
 					savedContext = nullptr;
 				}
 			}
 			contextDepth++;
+			return true;
+		}
+
+		bool SDLGLDevice::BeginDelete(const char *what) {
+			if (BeginContext())
+				return true;
+			SPLog("Skipping %s; owning context is not current", what);
+			return false;
 		}
 
 		void SDLGLDevice::EndContext() {
@@ -562,6 +576,8 @@ namespace spades {
 
 		void SDLGLDevice::DeleteBuffer(UInteger i) {
 			SPADES_MARK_FUNCTION_DEBUG();
+			if (!BeginDelete("glDeleteBuffers"))
+				return;
 			GLuint v = (GLuint)i;
 #if GLEW
 			if (glDeleteBuffers)
@@ -575,6 +591,7 @@ namespace spades {
 			glDeleteBuffers(1, &v);
 #endif
 			CheckError();
+			EndContext();
 		}
 
 		void *SDLGLDevice::MapBuffer(Enum target, Enum access) {
@@ -700,6 +717,8 @@ namespace spades {
 
 		void SDLGLDevice::DeleteQuery(UInteger query) {
 			SPADES_MARK_FUNCTION_DEBUG();
+			if (!BeginDelete("glDeleteQueries"))
+				return;
 #if GLEW
 			if (glDeleteQueries)
 				glDeleteQueries(1, &query);
@@ -712,6 +731,7 @@ namespace spades {
 			glDeleteQueries(1, &query);
 #endif
 			CheckError();
+			EndContext();
 		}
 
 		static GLenum parseQueryTarget(IGLDevice::Enum target) {
@@ -885,10 +905,12 @@ namespace spades {
 
 		void SDLGLDevice::DeleteTexture(UInteger i) {
 			GLuint v = (GLuint)i;
-			BeginContext();
-			// Only images created on this context. The same number on another
-			// context is a different texture.
+			// Drop this device's images either way. Do not glDeleteTextures
+			// unless this context is current: the same number in the main
+			// screen's context is a different texture.
 			GLImage::TextureDeleted(this, i);
+			if (!BeginDelete("glDeleteTextures"))
+				return;
 			CheckExistence(glDeleteTextures);
 			glDeleteTextures(1, &v);
 			CheckError();
@@ -1657,6 +1679,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::DeleteShader(UInteger i) {
+			if (!BeginDelete("glDeleteShader"))
+				return;
 #if GLEW
 			if (glDeleteShader)
 				glDeleteShader(i);
@@ -1669,6 +1693,7 @@ namespace spades {
 			glDeleteShader(i);
 #endif
 			CheckError();
+			EndContext();
 		}
 
 		IGLDevice::Integer SDLGLDevice::GetShaderInteger(UInteger shader, Enum param) {
@@ -1878,6 +1903,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::DeleteProgram(UInteger program) {
+			if (!BeginDelete("glDeleteProgram"))
+				return;
 #if GLEW
 			if (glDeleteProgram)
 				glDeleteProgram(program);
@@ -1890,6 +1917,7 @@ namespace spades {
 			glDeleteProgram(program);
 #endif
 			CheckError();
+			EndContext();
 		}
 
 		void SDLGLDevice::ValidateProgram(UInteger program) {
@@ -2140,6 +2168,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::DeleteFramebuffer(UInteger fb) {
+			if (!BeginDelete("glDeleteFramebuffers"))
+				return;
 #if GLEW
 			if (glDeleteFramebuffers)
 				glDeleteFramebuffers(1, &fb);
@@ -2152,6 +2182,7 @@ namespace spades {
 			glDeleteFramebuffers(1, &fb);
 #endif
 			CheckError();
+			EndContext();
 		}
 		IGLDevice::Enum SDLGLDevice::CheckFramebufferStatus(spades::draw::IGLDevice::Enum target) {
 			GLenum ret = 0;
@@ -2283,6 +2314,8 @@ namespace spades {
 			return v;
 		}
 		void SDLGLDevice::DeleteRenderbuffer(UInteger v) {
+			if (!BeginDelete("glDeleteRenderbuffers"))
+				return;
 #if GLEW
 			if (glDeleteRenderbuffers)
 				glDeleteRenderbuffers(1, &v);
@@ -2295,6 +2328,7 @@ namespace spades {
 			glDeleteRenderbuffers(1, &v);
 #endif
 			CheckError();
+			EndContext();
 		}
 		void SDLGLDevice::BindRenderbuffer(Enum target, UInteger v) {
 			SPADES_MARK_FUNCTION_DEBUG();

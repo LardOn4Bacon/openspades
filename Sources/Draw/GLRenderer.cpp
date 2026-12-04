@@ -273,9 +273,20 @@ namespace spades {
 			// deletes hit the menu's textures and fonts.
 			struct ContextGuard {
 				IGLDevice &device;
-				explicit ContextGuard(IGLDevice &device) : device(device) { device.BeginContext(); }
-				~ContextGuard() { device.EndContext(); }
+				bool active;
+				explicit ContextGuard(IGLDevice &device)
+				    : device(device), active(device.BeginContext()) {}
+				~ContextGuard() {
+					if (active)
+						device.EndContext();
+				}
 			} contextGuard(*device);
+			if (!contextGuard.active) {
+				SPLog("Skipping GL teardown for renderer %p; owning context is not current",
+				      static_cast<void *>(this));
+				resourcesAlive = false;
+				return;
+			}
 			// Draw a queued image while its texture still exists. The color
 			// buffer wrapper is autoDelete=false; deleting the framebuffer
 			// first leaves that image holding a dead name.

@@ -418,7 +418,9 @@ namespace spades {
 
 			// GL names are per context. A renderer torn down while another
 			// context is current must bind its own context before deleting.
-			virtual void BeginContext() {}
+			// False means the owning window is already gone: callers must not
+			// issue GL commands, because they would hit the current context.
+			virtual bool BeginContext() { return true; }
 			virtual void EndContext() {}
 		};
 	} // namespace draw

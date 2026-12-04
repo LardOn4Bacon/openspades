@@ -182,17 +182,17 @@ namespace spades {
 		}
 
 		void GamepadInput::OpenIndex(int deviceIndex) {
-			if (!pads.empty()) {
-				const char *name = SDL_JoystickNameForIndex(deviceIndex);
-				SPLog("Not opening '%s' device %d; a controller is already in use",
-				      name != nullptr ? name : "(null)", deviceIndex);
-				return;
-			}
 			SDL_JoystickID instance = SDL_JoystickGetDeviceInstanceID(deviceIndex);
 			for (SDL_GameController *pad : pads) {
 				SDL_Joystick *joy = SDL_GameControllerGetJoystick(pad);
 				if (joy && SDL_JoystickInstanceID(joy) == instance)
 					return;
+			}
+			if (!pads.empty()) {
+				const char *name = SDL_JoystickNameForIndex(deviceIndex);
+				SPLog("Not opening '%s' device %d; a controller is already in use",
+				      name != nullptr ? name : "(null)", deviceIndex);
+				return;
 			}
 			for (SDL_Joystick *joy : joysticks) {
 				if (SDL_JoystickInstanceID(joy) == instance)
