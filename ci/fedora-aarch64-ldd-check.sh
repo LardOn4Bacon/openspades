@@ -89,4 +89,9 @@ if grep -F "error while loading shared libraries" /tmp/openspades-run.txt; then
 	echo "The binary failed to load a shared library." >&2
 	exit 1
 fi
+if grep -F "Failed to build at least one of the scripts" /tmp/openspades-run.txt \
+	|| grep -F "Terminating due to the fatal error" /tmp/openspades-run.txt; then
+	echo "The client quit during startup." >&2
+	exit 1
+fi
 echo "Clean Fedora 44 link check passed."
