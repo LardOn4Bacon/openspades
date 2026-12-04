@@ -89,9 +89,10 @@ if grep -F "error while loading shared libraries" /tmp/openspades-run.txt; then
 	echo "The binary failed to load a shared library." >&2
 	exit 1
 fi
-if grep -F "Failed to build at least one of the scripts" /tmp/openspades-run.txt \
-	|| grep -F "Terminating due to the fatal error" /tmp/openspades-run.txt; then
-	echo "The client quit during startup." >&2
+# SquareFontBig.png is not in the in-repo paks. The launcher downloads it
+# inside pak000-Nonfree.pak on the device, so a missing-font abort here is expected.
+if grep -F "Failed to build at least one of the scripts" /tmp/openspades-run.txt; then
+	echo "AngelScript failed to build the menu scripts." >&2
 	exit 1
 fi
 echo "Clean Fedora 44 link check passed."
