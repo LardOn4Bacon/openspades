@@ -159,3 +159,17 @@ if(UNIX)
 endif()
 
 #install(TARGETS OpenSpades DESTINATION bin)
+
+# Native-call smoke test. The aarch64 CI job runs this binary.
+add_executable(openspades-as-smoke
+	${CMAKE_SOURCE_DIR}/Tests/AngelScriptSmoke.cpp)
+target_include_directories(openspades-as-smoke PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/AngelScript/include
+	${CMAKE_CURRENT_SOURCE_DIR}/AngelScript/addons)
+target_link_libraries(openspades-as-smoke Angelscript Angelscript_addons)
+if(UNIX)
+	target_link_libraries(openspades-as-smoke pthread)
+endif()
+set_target_properties(openspades-as-smoke PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+add_dependencies(openspades-as-smoke Angelscript Angelscript_addons)
