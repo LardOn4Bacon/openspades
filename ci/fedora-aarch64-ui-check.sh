@@ -42,9 +42,10 @@ run_ui() {
 	mkdir -p "$home/openspades/Resources"
 	cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 	cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-	# llvmpipe rejects vsync. The device driver accepts the default.
-	printf 'r_renderer: %s\nr_vsync: 0\ncl_showStartupWindow: 0\n' "$renderer" \
-		>"$home/openspades/Resources/SPConfig.cfg"
+	# llvmpipe rejects vsync and an accelerated-only visual. The device
+	# driver accepts the defaults.
+	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\ncl_showStartupWindow: 0\n' \
+		"$renderer" >"$home/openspades/Resources/SPConfig.cfg"
 
 	log="/tmp/openspades-ui-$name.txt"
 	set +e
@@ -61,7 +62,12 @@ run_ui() {
 	set -e
 	echo "=== $name renderer exit $code ==="
 	cat "$log"
-	if grep -F 'Fatal signal' "$log"; then
+	echo "=== $name SystemMessages.log ==="
+	if [ -f "$home/openspades/Resources/SystemMessages.log" ]; then
+		cat "$home/openspades/Resources/SystemMessages.log"
+	fi
+	msg="$home/openspades/Resources/SystemMessages.log"
+	if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
 		echo "$name run died on a signal." >&2
 		exit 1
 	fi

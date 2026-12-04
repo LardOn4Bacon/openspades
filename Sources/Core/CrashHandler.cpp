@@ -36,7 +36,7 @@ namespace spades {
 		}
 	}
 
-	static void WriteCrash(int fd, int sig, void *const *frames, int count) {
+	static void WriteName(int fd, int sig) {
 		const char *name = "signal";
 		if (sig == SIGSEGV)
 			name = "SIGSEGV";
@@ -47,22 +47,26 @@ namespace spades {
 		WriteAll(fd, "\n[!] Fatal signal ", 18);
 		WriteAll(fd, name, strlen(name));
 		WriteAll(fd, "\n", 1);
-		if (count > 0)
-			backtrace_symbols_fd(frames, count, fd);
-		WriteAll(fd, "\n", 1);
 	}
 
 	static void HandleCrash(int sig) {
+		// Name the signal before backtrace(). backtrace() can fault again.
+		WriteName(STDERR_FILENO, sig);
+		int logFd = -1;
+		if (crashLogPath[0] != '\0') {
+			logFd = open(crashLogPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
+			if (logFd >= 0)
+				WriteName(logFd, sig);
+		}
 		void *frames[64];
 		int count = backtrace(frames, 64);
-		WriteCrash(STDERR_FILENO, sig, frames, count);
-		if (crashLogPath[0] != '\0') {
-			int fd = open(crashLogPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
-			if (fd >= 0) {
-				WriteCrash(fd, sig, frames, count);
-				fsync(fd);
-				close(fd);
-			}
+		if (count > 0)
+			backtrace_symbols_fd(frames, count, STDERR_FILENO);
+		if (logFd >= 0) {
+			if (count > 0)
+				backtrace_symbols_fd(frames, count, logFd);
+			fsync(logFd);
+			close(logFd);
 		}
 		signal(sig, SIG_DFL);
 		raise(sig);
