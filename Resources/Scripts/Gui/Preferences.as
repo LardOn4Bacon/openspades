@@ -500,7 +500,125 @@ namespace spades {
         spades::ui::UIElement @CreateElement(int row) { return items[row]; }
         void RecycleElement(spades::ui::UIElement @elem) {}
     }
-    class ConfigPadBindField;
+
+    string PadTokenLabel(string token) {
+        if (token == "RightTrigger")
+            return "RT";
+        if (token == "LeftTrigger")
+            return "LT";
+        if (token == "LeftStick")
+            return "L3";
+        if (token == "RightStick")
+            return "R3";
+        if (token == "LeftShoulder")
+            return "LB";
+        if (token == "RightShoulder")
+            return "RB";
+        if (token == "DPadUp")
+            return "D-pad up";
+        if (token == "DPadDown")
+            return "D-pad down";
+        if (token == "DPadLeft")
+            return "D-pad left";
+        if (token == "DPadRight")
+            return "D-pad right";
+        if (token == "Paddle1")
+            return "Paddle 1";
+        if (token == "Paddle2")
+            return "Paddle 2";
+        if (token == "Paddle3")
+            return "Paddle 3";
+        if (token == "Paddle4")
+            return "Paddle 4";
+        if (token.length == 0)
+            return _Tr("Preferences", "Unbound");
+        return token;
+    }
+
+    class ConfigPadBindField : spades::ui::UIElement {
+        ConfigItem @config;
+        private bool listening = false;
+        spades::ui::EventHandler @Bound;
+
+        ConfigPadBindField(spades::ui::UIManager @manager, string configName) {
+            super(manager);
+            @config = ConfigItem(configName);
+            IsMouseInteractive = true;
+            GamepadFocusable = true;
+        }
+
+        string Token {
+            get { return config.StringValue; }
+        }
+
+        bool GamepadActivate() {
+            listening = true;
+            AcceptsFocus = true;
+            @Manager.ActiveElement = this;
+            SetPadBindCapture(true);
+            return true;
+        }
+
+        void StopListen() {
+            listening = false;
+            SetPadBindCapture(false);
+            AcceptsFocus = false;
+            if (Manager.ActiveElement is this)
+                @Manager.ActiveElement = null;
+        }
+
+        void RemoveToken(string token) {
+            if (token.length == 0)
+                return;
+            array<string> @parts = SplitPlayerNamePresets(config.StringValue);
+            string next = "";
+            for (uint i = 0; i < parts.length; i++) {
+                if (parts[i] == token)
+                    continue;
+                if (next.length > 0)
+                    next += ",";
+                next += parts[i];
+            }
+            if (next != config.StringValue)
+                config = next;
+        }
+
+        void KeyDown(string key) {
+            if (not listening) {
+                UIElement::KeyDown(key);
+                return;
+            }
+            if (key == "Escape") {
+                StopListen();
+                return;
+            }
+            if (key.length > 7 and key.substr(0, 7) == "PadBtn:") {
+                config = key.substr(7);
+                if (Bound !is null)
+                    Bound(this);
+                StopListen();
+            }
+        }
+
+        void MouseDown(spades::ui::MouseButton button, Vector2 clientPosition) {
+            if (button == spades::ui::MouseButton::LeftMouseButton)
+                GamepadActivate();
+        }
+
+        void Render() {
+            Renderer @renderer = Manager.Renderer;
+            Vector2 pos = ScreenPosition;
+            Vector2 size = Size;
+            Image @img = renderer.RegisterImage("Gfx/White.tga");
+            renderer.ColorNP = Vector4(0.f, 0.f, 0.f, listening ? 0.35f : 0.12f);
+            renderer.DrawImage(img, AABB2(pos.x, pos.y, size.x, size.y));
+            string text = listening ? _Tr("Preferences", "Press a button. Start cancels.")
+                                    : PadTokenLabel(config.StringValue);
+            if (not listening and config.StringValue.findFirst(",") >= 0)
+                text = config.StringValue;
+            Font.Draw(text, pos + Vector2(6.f, 6.f), 1.f, Vector4(1, 1, 1, 1));
+        }
+    }
 
     class StandardPreferenceLayouter {
         spades::ui::UIElement @Parent;
@@ -845,125 +963,6 @@ namespace spades {
         private void OnEnableClicked(spades::ui::UIElement @) {
             cl_showStartupWindow.IntValue = 1;
             UpdateState();
-        }
-    }
-
-    string PadTokenLabel(string token) {
-        if (token == "RightTrigger")
-            return "RT";
-        if (token == "LeftTrigger")
-            return "LT";
-        if (token == "LeftStick")
-            return "L3";
-        if (token == "RightStick")
-            return "R3";
-        if (token == "LeftShoulder")
-            return "LB";
-        if (token == "RightShoulder")
-            return "RB";
-        if (token == "DPadUp")
-            return "D-pad up";
-        if (token == "DPadDown")
-            return "D-pad down";
-        if (token == "DPadLeft")
-            return "D-pad left";
-        if (token == "DPadRight")
-            return "D-pad right";
-        if (token == "Paddle1")
-            return "Paddle 1";
-        if (token == "Paddle2")
-            return "Paddle 2";
-        if (token == "Paddle3")
-            return "Paddle 3";
-        if (token == "Paddle4")
-            return "Paddle 4";
-        if (token.length == 0)
-            return _Tr("Preferences", "Unbound");
-        return token;
-    }
-
-    class ConfigPadBindField : spades::ui::UIElement {
-        ConfigItem @config;
-        private bool listening = false;
-        spades::ui::EventHandler @Bound;
-
-        ConfigPadBindField(spades::ui::UIManager @manager, string configName) {
-            super(manager);
-            @config = ConfigItem(configName);
-            IsMouseInteractive = true;
-            GamepadFocusable = true;
-        }
-
-        string Token {
-            get { return config.StringValue; }
-        }
-
-        bool GamepadActivate() {
-            listening = true;
-            AcceptsFocus = true;
-            @Manager.ActiveElement = this;
-            SetPadBindCapture(true);
-            return true;
-        }
-
-        void StopListen() {
-            listening = false;
-            SetPadBindCapture(false);
-            AcceptsFocus = false;
-            if (Manager.ActiveElement is this)
-                @Manager.ActiveElement = null;
-        }
-
-        void RemoveToken(string token) {
-            if (token.length == 0)
-                return;
-            array<string> @parts = SplitPlayerNamePresets(config.StringValue);
-            string next = "";
-            for (uint i = 0; i < parts.length; i++) {
-                if (parts[i] == token)
-                    continue;
-                if (next.length > 0)
-                    next += ",";
-                next += parts[i];
-            }
-            if (next != config.StringValue)
-                config = next;
-        }
-
-        void KeyDown(string key) {
-            if (not listening) {
-                UIElement::KeyDown(key);
-                return;
-            }
-            if (key == "Escape") {
-                StopListen();
-                return;
-            }
-            if (key.length > 7 and key.substr(0, 7) == "PadBtn:") {
-                config = key.substr(7);
-                if (Bound !is null)
-                    Bound(this);
-                StopListen();
-            }
-        }
-
-        void MouseDown(spades::ui::MouseButton button, Vector2 clientPosition) {
-            if (button == spades::ui::MouseButton::LeftMouseButton)
-                GamepadActivate();
-        }
-
-        void Render() {
-            Renderer @renderer = Manager.Renderer;
-            Vector2 pos = ScreenPosition;
-            Vector2 size = Size;
-            Image @img = renderer.RegisterImage("Gfx/White.tga");
-            renderer.ColorNP = Vector4(0.f, 0.f, 0.f, listening ? 0.35f : 0.12f);
-            renderer.DrawImage(img, AABB2(pos.x, pos.y, size.x, size.y));
-            string text = listening ? _Tr("Preferences", "Press a button. Start cancels.")
-                                    : PadTokenLabel(config.StringValue);
-            if (not listening and config.StringValue.findFirst(",") >= 0)
-                text = config.StringValue;
-            Font.Draw(text, pos + Vector2(6.f, 6.f), 1.f, Vector4(1, 1, 1, 1));
         }
     }
 
