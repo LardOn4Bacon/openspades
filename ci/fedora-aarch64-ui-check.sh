@@ -47,6 +47,8 @@ run_ui() {
 
 	log="/tmp/openspades-ui-$name.txt"
 	set +e
+	# ./Resources is resolved from the working directory.
+	cd "$root"
 	xvfb-run -a -s '-screen 0 1280x720x24' \
 		env XDG_DATA_HOME="$home" \
 		LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
