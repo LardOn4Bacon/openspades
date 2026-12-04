@@ -23,6 +23,7 @@
 #include <cstring>
 #include <memory>
 
+#include "GamepadInput.h"
 #include "SDLRunner.h"
 
 #include "Icon.h"
@@ -172,6 +173,12 @@ namespace spades {
 						SDL_ShowCursor(1);
 					}
 					break;
+				case SDL_CONTROLLERDEVICEADDED:
+				case SDL_CONTROLLERDEVICEREMOVED:
+				case SDL_CONTROLLERBUTTONDOWN:
+				case SDL_CONTROLLERBUTTONUP:
+					gamepad.HandleEvent(event, view);
+					break;
 				default: break;
 			}
 		}
@@ -298,6 +305,7 @@ namespace spades {
 					while (SDL_PollEvent(&event)) {
 						ProcessEvent(event, *view);
 					}
+					gamepad.Update(*view, (float)dt / 1000.f);
 				}
 
 				SPLog("Leaving Client Loop");
@@ -425,7 +433,7 @@ namespace spades {
 
 		void SDLRunner::Run(int width, int height) {
 			SPADES_MARK_FUNCTION();
-			SDL_Init(SDL_INIT_VIDEO);
+			SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
 			try {
 
 				{
@@ -434,6 +442,7 @@ namespace spades {
 					SPLog("SDL Version: %d.%d.%d %s", linked.major, linked.minor, linked.patch,
 					      SDL_GetRevision());
 				}
+				gamepad.OpenAll();
 
 				std::string caption;
 				{

@@ -46,6 +46,7 @@ namespace spades {
                 scrollBar.Bounds = AABB2();
                 AddChild(scrollBar);
                 IsMouseInteractive = true;
+                GamepadScrollable = true;
 
                 @scrollBar.Changed = EventHandler(this.OnScrolled);
                 @model = ListViewModel();
@@ -139,6 +140,12 @@ namespace spades {
             }
 
             void MouseWheel(float delta) { scrollBar.ScrollBy(delta); }
+
+            bool GamepadScroll(int delta) {
+                double before = scrollBar.Value;
+                scrollBar.ScrollBy(double(delta));
+                return scrollBar.Value != before;
+            }
 
             void Reload() {
                 UnloadAll();

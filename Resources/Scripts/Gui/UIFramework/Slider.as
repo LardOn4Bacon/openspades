@@ -97,6 +97,7 @@ namespace spades {
 
             Slider(UIManager @manager) {
                 super(manager);
+                GamepadFocusable = true;
 
                 @knob = SliderKnob(this);
                 AddChild(knob);
@@ -119,6 +120,16 @@ namespace spades {
              private void SmallUp(UIElement@ e) {
                  ScrollBy(SmallChange);
              }*/
+
+            bool GamepadNudge(int dx, int dy) {
+                if (dx == 0)
+                    return false;
+                double step = LargeChange;
+                if (step <= 0.0)
+                    step = (MaxValue - MinValue) / 10.0;
+                ScrollTo(Value + step * double(dx));
+                return true;
+            }
 
             void OnChanged() {
                 Layout();

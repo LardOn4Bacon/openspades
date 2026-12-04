@@ -54,6 +54,7 @@ namespace spades {
                 super(manager);
                 IsMouseInteractive = true;
                 AcceptsFocus = true;
+                GamepadFocusable = true;
                 @this.Cursor
                 = Cursor(Manager, manager.Renderer.RegisterImage("Gfx/UI/IBeam.png"),
                          Vector2(16.f, 16.f));
@@ -265,6 +266,17 @@ namespace spades {
 
                 Select(SelectionEnd);
                 OnChanged();
+            }
+
+            bool GamepadActivate() {
+                @Manager.ActiveElement = this;
+                return true;
+            }
+            bool GamepadNudge(int dx, int dy) {
+                if (not IsFocused or dx == 0)
+                    return false;
+                KeyDown(dx < 0 ? "Left" : "Right");
+                return true;
             }
 
             void KeyDown(string key) {
