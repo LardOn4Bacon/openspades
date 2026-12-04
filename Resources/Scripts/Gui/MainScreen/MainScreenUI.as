@@ -160,7 +160,10 @@ namespace spades {
             // draw title logo
             Image @img = renderer.RegisterImage("Gfx/Title/Logo.png");
             renderer.ColorNP = Vector4(1.f, 1.f, 1.f, 1.f);
-            renderer.DrawImage(img, Vector2((renderer.ScreenWidth - img.Width) * 0.5f, 64.f));
+            float logoScale = spades::UiScale();
+            renderer.DrawImage(img, AABB2((renderer.ScreenWidth - img.Width * logoScale) * 0.5f,
+                                          48.f * logoScale, img.Width * logoScale,
+                                          img.Height * logoScale));
 
             manager.RunFrame(dt);
             manager.Render();

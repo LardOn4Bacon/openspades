@@ -52,7 +52,8 @@ namespace spades {
             renderer.ColorNP = bgcolor;
             renderer.DrawImage(img, AABB2(pos.x, pos.y, size.x, size.y));
 
-            Font.Draw(item.Name, ScreenPosition + Vector2(4.f, 2.f), 1.f, fgcolor);
+            Font.Draw(item.Name, ScreenPosition + Vector2(spades::UiPx(4.f), spades::UiPx(2.f)), 1.f,
+                      fgcolor);
             string playersStr = ToString(item.NumPlayers) + "/" + ToString(item.MaxPlayers);
             Vector4 col(1, 1, 1, 1);
             if (item.NumPlayers >= item.MaxPlayers)
@@ -62,16 +63,21 @@ namespace spades {
             else if (item.NumPlayers == 0)
                 col = Vector4(0.7f, 0.7f, 1, 1);
             Font.Draw(playersStr,
-                      ScreenPosition + Vector2(340.f - Font.Measure(playersStr).x * 0.5f, 2.f), 1.f,
-                      col);
-            Font.Draw(item.MapName, ScreenPosition + Vector2(400.f, 2.f), 1.f, Vector4(1, 1, 1, 1));
-            Font.Draw(item.GameMode, ScreenPosition + Vector2(550.f, 2.f), 1.f,
-                      Vector4(1, 1, 1, 1));
-            Font.Draw(item.Protocol, ScreenPosition + Vector2(630.f, 2.f), 1.f,
+                      ScreenPosition + Vector2(spades::UiPx(340.f) - Font.Measure(playersStr).x * 0.5f,
+                                               spades::UiPx(2.f)),
+                      1.f, col);
+            Font.Draw(item.MapName, ScreenPosition + Vector2(spades::UiPx(400.f), spades::UiPx(2.f)),
+                      1.f, Vector4(1, 1, 1, 1));
+            Font.Draw(item.GameMode, ScreenPosition + Vector2(spades::UiPx(550.f), spades::UiPx(2.f)),
+                      1.f, Vector4(1, 1, 1, 1));
+            Font.Draw(item.Protocol,
+                      ScreenPosition + Vector2(spades::UiPx(630.f), spades::UiPx(2.f)), 1.f,
                       Vector4(1, 1, 1, 1));
             if (not flagIconRenderer.DrawIcon(item.Country,
-                                              ScreenPosition + Vector2(700.f, size.y * 0.5f))) {
-                Font.Draw(item.Country, ScreenPosition + Vector2(680.f, 2.f), 1.f,
+                                              ScreenPosition +
+                                                  Vector2(spades::UiPx(700.f), size.y * 0.5f))) {
+                Font.Draw(item.Country,
+                          ScreenPosition + Vector2(spades::UiPx(680.f), spades::UiPx(2.f)), 1.f,
                           Vector4(1, 1, 1, 1));
             }
         }

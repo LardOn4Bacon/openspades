@@ -683,8 +683,8 @@ fi
 forbid_stale_images "$log" "$msg" "launcher"
 echo "Launcher UI check passed."
 
-# 1920x1080 controller screens. OPENSPADES_UI_BEFORE keeps the previous
-# focus box so the same tour saves a before image and an after image.
+# 1920x1080 controller screens. The before pass sets cg_uiScale to 1.
+# The after pass uses the default, tuned for a 7-inch 1080p panel.
 check_png_size() {
 	local file=$1
 	python3 - "$file" <<'PY'
@@ -709,8 +709,13 @@ run_ui_tour() {
 	mkdir -p "$home/openspades/Resources" "$shots"
 	cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 	cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1920\nr_videoHeight: 1080\ncl_showStartupWindow: %s\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 0\n' \
+	local ui_scale=2
+	if [ "$before" = before ]; then
+		ui_scale=1
+	fi
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1920\nr_videoHeight: 1080\ncl_showStartupWindow: %s\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 0\ncg_uiScale: %s\n' \
 		"$([ "$mode" = startup ] && echo 1 || echo 0)" \
+		"$ui_scale" \
 		>"$home/openspades/Resources/SPConfig.cfg"
 	local log="/tmp/openspades-ui-tour-$label.txt"
 	local -a extra=()
@@ -719,9 +724,6 @@ run_ui_tour() {
 	fi
 	if [ "$mode" = world ]; then
 		extra+=(OPENSPADES_OFFLINE_WORLD=1 OPENSPADES_LOAD_MAP=Maps/Title.vxl)
-	fi
-	if [ "$before" = before ]; then
-		extra+=(OPENSPADES_UI_BEFORE=1)
 	fi
 	local -a args=()
 	if [ "$mode" = world ]; then

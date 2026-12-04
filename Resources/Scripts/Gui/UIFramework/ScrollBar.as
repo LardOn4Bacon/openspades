@@ -246,6 +246,7 @@ namespace spades {
 
             ScrollBar(UIManager @manager) {
                 super(manager);
+                ButtonSize = spades::UiPx(16.f);
 
                 @trackBar = ScrollBarTrackBar(this);
                 AddChild(trackBar);

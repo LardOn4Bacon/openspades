@@ -190,7 +190,7 @@ namespace spades {
                 if (idx >= 0) {
                     desc = desc.substr(0, idx);
                 }
-                AddLabel(0, 0, 24.f, desc);
+                AddLabel(0, 0, spades::UiPx(24.f), desc);
                 this.label = desc;
             }
 
@@ -238,7 +238,7 @@ namespace spades {
         void set_Bounds(AABB2 v) {
             UIElement::set_Bounds(v);
             Vector2 size = this.Size;
-            float h = 24.f;
+            float h = spades::UiPx(24.f);
             float x = size.x;
             for (uint i = buttons.length; i > 0; i--) {
                 spades::ui::RadioButton @b = buttons[i - 1];
@@ -297,7 +297,7 @@ namespace spades {
         void set_Bounds(AABB2 v) {
             UIElement::set_Bounds(v);
             Vector2 size = this.Size;
-            float h = 24.f;
+            float h = spades::UiPx(24.f);
             button.Bounds = AABB2(0.f, 0.f, size.x, h);
         }
     }
@@ -326,7 +326,7 @@ namespace spades {
             this.stepSize = stepSize;
             this.label = label;
 
-            AddLabel(0, 0, 24.f, label);
+            AddLabel(0, 0, spades::UiPx(24.f), label);
 
             spades::ui::Slider b(Manager);
             b.MinValue = minValue;
@@ -390,7 +390,7 @@ namespace spades {
         void set_Bounds(AABB2 v) {
             UIElement::set_Bounds(v);
             Vector2 size = this.Size;
-            float h = 24.f;
+            float h = spades::UiPx(24.f);
             slider.Bounds = AABB2(100.f, 2.f, size.x - 180.f, h - 4.f);
             valueLabel.Bounds = AABB2(size.x - 80.f, 0.f, 80.f, h);
         }
@@ -415,7 +415,7 @@ namespace spades {
             this.desc = desc;
             this.label = label;
 
-            AddLabel(0, 0, 24.f, label);
+            AddLabel(0, 0, spades::UiPx(24.f), label);
 
             spades::ui::Field b(Manager);
 
@@ -441,7 +441,7 @@ namespace spades {
         void set_Bounds(AABB2 v) {
             UIElement::set_Bounds(v);
             Vector2 size = this.Size;
-            float h = 24.f;
+            float h = spades::UiPx(24.f);
             field.Bounds = AABB2(240.f, 0.f, size.x - 240.f, h);
         }
     }
@@ -562,7 +562,7 @@ namespace spades {
 
         StartupScreenConfigView(spades::ui::UIManager @manager) {
             super(manager);
-            this.RowHeight = 30.f;
+            this.RowHeight = spades::UiPx(30.f);
         }
         void Finalize() { @this.Model = vmodel; }
         void AddRow(spades::ui::UIElement @elm) { vmodel.items.insertLast(elm); }

@@ -42,6 +42,8 @@ namespace spades {
 
             ListViewBase(UIManager @manager) {
                 super(manager);
+                RowHeight = spades::UiPx(24.f);
+                ScrollBarWidth = spades::UiPx(16.f);
                 @scrollBar = ScrollBar(Manager);
                 scrollBar.Bounds = AABB2();
                 AddChild(scrollBar);

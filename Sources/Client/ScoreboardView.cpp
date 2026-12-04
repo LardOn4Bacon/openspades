@@ -38,6 +38,7 @@
 #include <Core/Debug.h>
 #include <Core/Settings.h>
 #include <Core/Strings.h>
+#include "UIScale.h"
 
 SPADES_SETTING(cg_minimapPlayerColor);
 
@@ -241,7 +242,7 @@ namespace spades {
 		void ScoreboardView::DrawPlayers(int team, float left, float top, float width,
 		                                 float height) {
 			IFont &font = client->fontManager->GetGuiFont();
-			float rowHeight = 24.f;
+			float rowHeight = UIPx(24.f);
 			char buf[256];
 			Vector2 size;
 			Vector4 white = {1, 1, 1, 1};

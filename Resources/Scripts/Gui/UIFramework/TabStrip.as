@@ -109,9 +109,10 @@ namespace spades {
             void AddItem(string title, UIElement @linkedElement) {
                 SimpleTabStripItem item(this.Manager, linkedElement);
                 item.Caption = title;
-                float w = this.Font.Measure(title).x + 18.f;
-                item.Bounds = AABB2(nextX, 0.f, w, 24.f);
-                nextX += w + 4.f;
+                float w = this.Font.Measure(title).x + spades::UiPx(18.f);
+                float h = spades::UiPx(24.f);
+                item.Bounds = AABB2(nextX, 0.f, w, h);
+                nextX += w + spades::UiPx(4.f);
 
                 @item.Activated = EventHandler(this.OnItemActivated);
 
@@ -126,7 +127,7 @@ namespace spades {
                 Vector2 size = Size;
                 Image @img = renderer.RegisterImage("Gfx/White.tga");
                 renderer.ColorNP = Vector4(0.9f, 0.9f, 0.9f, 1.0f);
-                renderer.DrawImage(img, AABB2(pos.x, pos.y + 24.f, size.x, 1.f));
+                renderer.DrawImage(img, AABB2(pos.x, pos.y + spades::UiPx(24.f), size.x, spades::UiPx(1.f)));
             }
         }
 
