@@ -314,7 +314,7 @@ if ! grep -F 'Offline world ready' "$log" "$msg"; then
 	echo "world run did not build an offline world." >&2
 	exit 1
 fi
-if ! grep -F '------ World Loaded ------' "$log" "$msg"; then
+if ! grep -F -e '------ World Loaded ------' "$log" "$msg"; then
 	echo "world run did not load the world." >&2
 	exit 1
 fi
