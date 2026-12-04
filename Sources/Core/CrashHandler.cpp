@@ -60,6 +60,25 @@ namespace spades {
 		}
 		void *frames[64];
 		int count = backtrace(frames, 64);
+		auto writeFrames = [](int fd, void **stack, int n) {
+			char line[64];
+			for (int i = 0; i < n; i++) {
+				unsigned long value = reinterpret_cast<unsigned long>(stack[i]);
+				line[0] = '0';
+				line[1] = 'x';
+				for (int nibble = 0; nibble < 16; nibble++) {
+					unsigned digit = (value >> ((15 - nibble) * 4)) & 0xfu;
+					line[2 + nibble] = static_cast<char>(digit < 10 ? '0' + digit : 'a' + digit - 10);
+				}
+				line[18] = '\n';
+				WriteAll(fd, line, 19);
+			}
+		};
+		writeFrames(STDERR_FILENO, frames, count);
+		if (logFd >= 0) {
+			writeFrames(logFd, frames, count);
+			fsync(logFd);
+		}
 		if (count > 0)
 			backtrace_symbols_fd(frames, count, STDERR_FILENO);
 		if (logFd >= 0) {

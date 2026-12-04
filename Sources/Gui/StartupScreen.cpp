@@ -43,6 +43,7 @@ namespace spades {
 		      startRequested(false),
 		      helper(helper) {
 			SPADES_MARK_FUNCTION();
+			SPLog("Startup screen object");
 			if (!renderer)
 				SPInvalidArgument("renderer");
 			if (!audioDevice)
@@ -52,7 +53,9 @@ namespace spades {
 
 			helper->BindStartupScreen(this);
 
+			SPLog("Startup screen script init");
 			DoInit();
+			SPLog("Startup screen script init done");
 		}
 
 		StartupScreen::~StartupScreen() {
