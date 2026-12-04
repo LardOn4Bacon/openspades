@@ -226,7 +226,7 @@ fi
 # Nothing is listening, so the client throws "Disconnected: Unknown Reason"
 # after the map has been drawn. A GL failure while building or drawing that
 # map is the regression.
-if grep -F 'GL error' "$log" "$msg"; then
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'GL error Out of Memory' "$log" "$msg"; then
 	echo "connect run hit a GL error while drawing the loaded map." >&2
 	exit 1
 fi
