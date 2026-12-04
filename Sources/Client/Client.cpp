@@ -37,12 +37,21 @@
 #include "ChatWindow.h"
 #include "ClientPlayer.h"
 #include "ClientUI.h"
+#include "CTFGameMode.h"
+#include "GameMap.h"
+#include "GameProperties.h"
 #include "HurtRingView.h"
 #include "LimboView.h"
 #include "MapView.h"
 #include "PaletteView.h"
+#include "Player.h"
 #include "ScoreboardView.h"
 #include "TCProgressView.h"
+#include "Weapon.h"
+#include "World.h"
+#include <Core/Bitmap.h>
+#include <Core/ServerAddress.h>
+#include <algorithm>
 
 #include "Corpse.h"
 #include "ILocalEntity.h"
@@ -334,9 +343,16 @@ namespace spades {
 			mumbleLink.setContext(hostname.ToString(false));
 			mumbleLink.setIdentity(playerName);
 
-			SPLog("Started connecting to '%s'", hostname.ToString(true).c_str());
-			net = stmp::make_unique<NetClient>(this);
-			net->Connect(hostname);
+			const char *offlineWorld = std::getenv("OPENSPADES_OFFLINE_WORLD");
+			bool offline = offlineWorld != nullptr && offlineWorld[0] != '\0' &&
+			               offlineWorld[0] != '0';
+			if (!offline) {
+				SPLog("Started connecting to '%s'", hostname.ToString(true).c_str());
+				net = stmp::make_unique<NetClient>(this);
+				net->Connect(hostname);
+			} else {
+				SPLog("Offline world requested; not opening a connection");
+			}
 
 			// decide log file name
 			std::string fn = hostname.ToString(false);
@@ -368,8 +384,11 @@ namespace spades {
 				SPLog("Failed to open netlog file '%s' (%s)", fn2.c_str(), ex.what());
 			}
 
+			if (offline)
+				InstallOfflineWorld();
+
 			const char *testMap = std::getenv("OPENSPADES_LOAD_MAP");
-			if (testMap != nullptr && testMap[0] != '\0') {
+			if (!offline && testMap != nullptr && testMap[0] != '\0') {
 				try {
 					SPLog("Test load map %s", testMap);
 					std::unique_ptr<IStream> stream(FileManager::OpenForReading(testMap));
@@ -406,18 +425,21 @@ namespace spades {
 			timeSinceInit += std::min(dt, .03f);
 
 			// update network
-			try {
-				if (net->GetStatus() == NetClientStatusConnected)
-					net->DoEvents(0);
-				else
-					net->DoEvents(10);
-			} catch (const std::exception &ex) {
-				if (net->GetStatus() == NetClientStatusNotConnected) {
-					SPLog("Disconnected because of error:\n%s", ex.what());
-					NetLog("Disconnected because of error:\n%s", ex.what());
-					throw;
-				} else {
-					SPLog("Exception while processing network packets (ignored):\n%s", ex.what());
+			if (net) {
+				try {
+					if (net->GetStatus() == NetClientStatusConnected)
+						net->DoEvents(0);
+					else
+						net->DoEvents(10);
+				} catch (const std::exception &ex) {
+					if (net->GetStatus() == NetClientStatusNotConnected) {
+						SPLog("Disconnected because of error:\n%s", ex.what());
+						NetLog("Disconnected because of error:\n%s", ex.what());
+						throw;
+					} else {
+						SPLog("Exception while processing network packets (ignored):\n%s",
+						      ex.what());
+					}
 				}
 			}
 
@@ -429,7 +451,9 @@ namespace spades {
 			UpdateAutoFocus(dt);
 
 			if (world) {
-				UpdateWorld(dt);
+				// UpdateWorld sends packets. The offline world only draws.
+				if (net)
+					UpdateWorld(dt);
 				mumbleLink.update(world->GetLocalPlayer().get_pointer());
 			} else {
 				renderer->SetFogColor(MakeVector3(0.f, 0.f, 0.f));
@@ -440,7 +464,7 @@ namespace spades {
 			limbo->Update(dt);
 
 			// The loading screen
-			if (net->GetStatus() == NetClientStatusReceivingMap) {
+			if (net && net->GetStatus() == NetClientStatusReceivingMap) {
 				// Apply temporal smoothing on the progress value
 				float progress = net->GetMapReceivingProgress();
 
@@ -484,11 +508,118 @@ namespace spades {
 			time += dt;
 		}
 
+		void Client::InstallOfflineWorld() {
+			SPADES_MARK_FUNCTION();
+			const char *testMap = std::getenv("OPENSPADES_LOAD_MAP");
+			if (testMap == nullptr || testMap[0] == '\0')
+				testMap = "Maps/Title.vxl";
+			SPLog("Offline world loading %s", testMap);
+			std::unique_ptr<IStream> stream(FileManager::OpenForReading(testMap));
+			Handle<GameMap> gameMap(GameMap::Load(stream.get()), false);
+
+			auto properties = std::make_shared<GameProperties>(ProtocolVersion::v075);
+			World *w = new World(properties);
+			w->SetMap(gameMap);
+			w->SetFogColor(IntVector3::Make(32, 48, 64));
+			w->GetTeam(0).name = "Blue";
+			w->GetTeam(1).name = "Green";
+			w->GetTeam(2).name = "Spectator";
+
+			auto mode = stmp::make_unique<CTFGameMode>();
+			mode->SetCaptureLimit(10);
+			for (int t = 0; t < 2; t++) {
+				CTFGameMode::Team &team = mode->GetTeam(t);
+				team.score = t;
+				team.hasIntel = false;
+				team.carrier = 0;
+				team.flagPos = MakeVector3(128.f, 128.f, 30.f);
+				team.basePos = team.flagPos;
+			}
+			w->SetMode(std::move(mode));
+
+			int sx = 256, sy = 256, sz = 32;
+			bool found = false;
+			for (int y = 8; y < gameMap->Height() && !found; y += 8) {
+				for (int x = 8; x < gameMap->Width() && !found; x += 8) {
+					for (int z = gameMap->Depth() - 2; z >= 2; --z) {
+						if (!gameMap->IsSolid(x, y, z) && !gameMap->IsSolid(x, y, z + 1) &&
+						    gameMap->IsSolid(x, y, z - 1)) {
+							sx = x;
+							sy = y;
+							sz = z;
+							found = true;
+							break;
+						}
+					}
+				}
+			}
+			SPLog("Offline world spawn at %d %d %d", sx, sy, sz);
+			Vector3 eye = MakeVector3(sx + 0.5f, sy + 0.5f, sz + 0.35f);
+			auto player = stmp::make_unique<Player>(*w, 0, RIFLE_WEAPON, 0, eye,
+			                                        IntVector3::Make(40, 80, 160));
+			player->SetPosition(eye);
+			player->SetOrientation(MakeVector3(1.f, 0.f, -0.2f).Normalize());
+			w->SetPlayer(0, std::move(player));
+			w->SetLocalPlayerIndex(0);
+			SetWorld(w);
+			scoreboardVisible = true;
+			inGameLimbo = true;
+			SPLog("Offline world ready");
+		}
+
+		static void RejectWhiteFrame(Bitmap &bmp) {
+			int w = bmp.GetWidth();
+			int h = bmp.GetHeight();
+			const uint32_t *pix = bmp.GetPixels();
+			int total = w * h;
+			int white = 0;
+			for (int i = 0; i < total; i++) {
+				uint32_t p = pix[i];
+				int r = p & 255;
+				int g = (p >> 8) & 255;
+				int b = (p >> 16) & 255;
+				if (r >= 245 && g >= 245 && b >= 245)
+					white++;
+			}
+			int pct = total > 0 ? white * 100 / total : 100;
+			bool centerWhite = true;
+			int x0 = std::max(0, w / 2 - 50);
+			int y0 = std::max(0, h / 2 - 50);
+			int x1 = std::min(w, w / 2 + 50);
+			int y1 = std::min(h, h / 2 + 50);
+			for (int y = y0; y < y1 && centerWhite; y++) {
+				for (int x = x0; x < x1; x++) {
+					uint32_t p = pix[y * w + x];
+					int r = p & 255;
+					int g = (p >> 8) & 255;
+					int b = (p >> 16) & 255;
+					if (r < 245 || g < 245 || b < 245) {
+						centerWhite = false;
+						break;
+					}
+				}
+			}
+			SPLog("In-game frame %dx%d near-white %d%% centerWhite %d", w, h, pct,
+			      centerWhite ? 1 : 0);
+			if (pct >= 85 || centerWhite) {
+				SPRaise("In-game frame is mostly white (%d%% near-white)", pct);
+			}
+			SPLog("In-game frame accepted");
+		}
+
 		void Client::RunFrameLate(float dt) {
 			SPADES_MARK_FUNCTION();
 
 			// Well done!
 			renderer->FrameDone();
+			const char *offlineWorld = std::getenv("OPENSPADES_OFFLINE_WORLD");
+			if (offlineWorld != nullptr && offlineWorld[0] != '\0' && offlineWorld[0] != '0') {
+				static int offlineFrames = 0;
+				if (++offlineFrames == 5) {
+					Handle<Bitmap> shot = renderer->ReadBitmap();
+					RejectWhiteFrame(*shot);
+				}
+			}
 			renderer->Flip();
 		}
 

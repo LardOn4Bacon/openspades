@@ -252,6 +252,9 @@ namespace spades {
 
 			BuildMatrix(nearDist, farDist);
 
+			device.BindTexture(IGLDevice::Texture2D, texture);
+			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureCompareMode,
+			                    IGLDevice::None);
 			device.BindFramebuffer(IGLDevice::Framebuffer, framebuffer);
 			device.Viewport(0, 0, textureSize, textureSize);
 			device.ClearDepth(1.f);

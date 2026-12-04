@@ -1023,12 +1023,28 @@ namespace spades {
 			CheckExistence(glTexSubImage2D);
 			GLenum fmt = parseTextureFormat(format);
 			GLenum typ = parseType(type);
+			GLenum glTarget = parseTextureTarget(target);
+			// A leftover unpack row length makes the upload larger than the
+			// texture and glTexSubImage2D returns INVALID_VALUE.
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+			GLint texW = 0, texH = 0;
+			glGetTexLevelParameteriv(glTarget, level, GL_TEXTURE_WIDTH, &texW);
+			glGetTexLevelParameteriv(glTarget, level, GL_TEXTURE_HEIGHT, &texH);
+			while (glGetError() != GL_NO_ERROR) {
+			}
+			if (width <= 0 || height <= 0)
+				return;
+			if (x < 0 || y < 0 || x + width > texW || y + height > texH) {
+				SPLog("TexSubImage2D out of range: origin %d,%d size %d x %d, texture %d x %d",
+				      (int)x, (int)y, (int)width, (int)height, (int)texW, (int)texH);
+				return;
+			}
 			std::vector<unsigned char> scratch;
 			const void *pixels =
 			  UploadAsRgba(fmt, typ, data, static_cast<size_t>(width) * static_cast<size_t>(height),
 			               scratch);
-			glTexSubImage2D(parseTextureTarget(target), level, x, y, width, height, fmt, typ,
-			                pixels);
+			glTexSubImage2D(glTarget, level, x, y, width, height, fmt, typ, pixels);
 			CheckError();
 		}
 
@@ -1316,6 +1332,11 @@ namespace spades {
 
 		void SDLGLDevice::VertexAttribPointer(UInteger index, Integer size, Enum type,
 		                                      bool normalized, Sizei stride, const void *data) {
+			// A missing attribute is -1. The parameter is unsigned, so that
+			// becomes a huge index and glVertexAttribPointer returns
+			// INVALID_VALUE.
+			if (index == static_cast<UInteger>(-1))
+				return;
 			GLint boundArray = 0;
 			glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &boundArray);
 			if (boundArray == 0 && data != nullptr) {
@@ -1360,6 +1381,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::EnableVertexAttribArray(UInteger index, bool b) {
+			if (index == static_cast<UInteger>(-1))
+				return;
 #if GLEW
 			if (glEnableVertexAttribArray) {
 				if (b)
@@ -1804,6 +1827,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::UseProgram(UInteger program) {
+			if (program != 0 && glIsProgram && !glIsProgram(program))
+				SPLog("UseProgram(%u) is not a program object", (unsigned)program);
 #if GLEW
 			if (glUseProgram)
 				glUseProgram(program);
@@ -2154,6 +2179,13 @@ namespace spades {
 			glFramebufferTexture2D(parseFramebufferTarget(target), a, parseTextureTarget(texTarget),
 			                       texture, level);
 #endif
+			// Core profile framebuffers start with a draw buffer of GL_NONE.
+			// Leaving it that way makes the color attachment incomplete, and
+			// the next bind or draw fails.
+			if (a == GL_COLOR_ATTACHMENT0) {
+				glDrawBuffer(GL_COLOR_ATTACHMENT0);
+				glReadBuffer(GL_COLOR_ATTACHMENT0);
+			}
 			CheckErrorAlways();
 		}
 

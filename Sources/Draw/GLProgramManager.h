@@ -39,6 +39,7 @@ namespace spades {
 			std::unordered_map<std::string, std::unique_ptr<GLShader>> shaders;
 
 			std::unique_ptr<GLProgram> CreateProgram(const std::string &name);
+			std::unique_ptr<GLProgram> CreateProgramCore(const std::string &name);
 			std::unique_ptr<GLShader> CreateShader(const std::string &name);
 
 		public:

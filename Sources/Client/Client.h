@@ -345,6 +345,7 @@ namespace spades {
 			void DrawStartupScreen();
 			void DrawDisconnectScreen();
 			void DoInit();
+			void InstallOfflineWorld();
 
 			void ShowAlert(const std::string &contents, AlertType type);
 			void ShowAlert(const std::string &contents, AlertType type, float timeout,

@@ -89,7 +89,10 @@ run_ui() {
 		exit 1
 	fi
 	if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
-		grep -F 'framebuffer is incomplete' "$log" "$msg"; then
+		grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+		grep -F 'Error while compiling a shader' "$log" "$msg" ||
+		grep -F 'Error while linking a program' "$log" "$msg" ||
+		grep -F 'is not a program object' "$log" "$msg"; then
 		echo "$name run produced a GL error or an incomplete framebuffer." >&2
 		exit 1
 	fi
@@ -183,7 +186,10 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
 	exit 1
 fi
 if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
-	grep -F 'framebuffer is incomplete' "$log" "$msg"; then
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg"; then
 	echo "menu-connect run produced a GL error or an incomplete framebuffer." >&2
 	exit 1
 fi
@@ -247,7 +253,10 @@ fi
 # map is the regression.
 if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'GL error Out of Memory' "$log" "$msg" ||
 	grep -F 'Ignored GL error' "$log" "$msg" ||
-	grep -F 'framebuffer is incomplete' "$log" "$msg"; then
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg"; then
 	echo "connect run hit a GL error while drawing the loaded map." >&2
 	exit 1
 fi
@@ -264,6 +273,75 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
 	exit 1
 fi
 echo "Connect UI check passed."
+
+# A real client world: one player, the map, models, the HUD, the limbo menu,
+# the scoreboard, the minimap, and fonts. The frame is read back and rejected
+# when it is the white screen the device showed.
+home=/tmp/ui-world
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 0\nr_water: 1\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 1\nr_modelShadows: 1\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-world.txt
+set +e
+cd "$root"
+xvfb-run -a -s '-screen 0 1280x720x24' \
+	env XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_OFFLINE_WORLD=1 \
+	OPENSPADES_LOAD_MAP=Maps/Title.vxl \
+	timeout 40 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
+code=$?
+set -e
+echo "=== world renderer exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== world SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "world run died on a signal." >&2
+	exit 1
+fi
+if ! grep -F 'Offline world ready' "$log" "$msg"; then
+	echo "world run did not build an offline world." >&2
+	exit 1
+fi
+if ! grep -F '------ World Loaded ------' "$log" "$msg"; then
+	echo "world run did not load the world." >&2
+	exit 1
+fi
+if ! grep -F 'Gfx/Limbo/BigMenuItem.png' "$log" "$msg"; then
+	echo "world run did not draw the limbo menu." >&2
+	exit 1
+fi
+if ! grep -F 'In-game frame accepted' "$log" "$msg"; then
+	echo "world run did not accept the in-game frame." >&2
+	exit 1
+fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'GL error Out of Memory' "$log" "$msg" ||
+	grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg" ||
+	grep -F 'In-game frame is mostly white' "$log" "$msg" ||
+	grep -F 'TexSubImage2D out of range' "$log" "$msg"; then
+	echo "world run hit a GL error, a shader error, or a white frame." >&2
+	exit 1
+fi
+if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
+	echo "world run failed (exit $code)." >&2
+	exit 1
+fi
+echo "In-game world UI check passed."
 
 # Headless Weston gives SDL a real Wayland socket and an EGL context, so
 # glewInit takes the no-GLX path that the Pocket hits.
@@ -354,7 +432,10 @@ if [ "$code" -ne 124 ]; then
 	exit 1
 fi
 if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
-	grep -F 'framebuffer is incomplete' "$log" "$msg"; then
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg"; then
 	echo "wayland run produced a GL error or an incomplete framebuffer." >&2
 	exit 1
 fi

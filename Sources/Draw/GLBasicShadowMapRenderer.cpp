@@ -249,6 +249,11 @@ namespace spades {
 				BuildMatrix(nearDist, farDist);
 				matrices[i] = matrix;
 
+				// A depth texture left in compare mode is not drawable. Freedreno
+				// then rejects the framebuffer bind.
+				device.BindTexture(IGLDevice::Texture2D, texture[i]);
+				device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureCompareMode,
+				                    IGLDevice::None);
 				device.BindFramebuffer(IGLDevice::Framebuffer, framebuffer[i]);
 				device.Viewport(0, 0, textureSize, textureSize);
 				device.ClearDepth(1.f);

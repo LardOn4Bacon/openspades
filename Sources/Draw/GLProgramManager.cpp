@@ -75,8 +75,164 @@ namespace spades {
 			}
 		}
 
+		static std::string ShaderFeatureDefines(GLSettings &settings) {
+			std::string finalSource;
+			if (settings.r_hdr) {
+				finalSource += "#define USE_HDR 1\n";
+				finalSource += "#define LINEAR_FRAMEBUFFER 1\n";
+			} else {
+				finalSource += "#define USE_HDR 0\n";
+				finalSource += "#define LINEAR_FRAMEBUFFER 0\n";
+			}
+			if (settings.r_fogShadow) {
+				finalSource += "#define USE_VOLUMETRIC_FOG 1\n";
+			} else {
+				finalSource += "#define USE_VOLUMETRIC_FOG 0\n";
+			}
+			if (settings.r_ssao) {
+				finalSource += "#define USE_SSAO 1\n";
+			} else {
+				finalSource += "#define USE_SSAO 0\n";
+			}
+			if (settings.r_radiosity.operator int() >= 2) {
+				finalSource += "#define USE_RADIOSITY 2\n";
+			} else if (settings.r_radiosity.operator int() >= 1) {
+				finalSource += "#define USE_RADIOSITY 1\n";
+			} else {
+				finalSource += "#define USE_RADIOSITY 0\n";
+			}
+			return finalSource;
+		}
+
+		static void AddShadowFiles(std::vector<std::string> &files, GLSettings &settings,
+		                           bool variance, bool skipSSAO) {
+			files.push_back(skipSSAO ? "Shaders/Shadow/CommonNoSSAO.fs"
+			                         : "Shaders/Shadow/Common.fs");
+			files.push_back("Shaders/Shadow/Common.vs");
+			if (variance) {
+				files.push_back("Shaders/Shadow/MapVariance.fs");
+				files.push_back("Shaders/Shadow/MapVariance.vs");
+			} else {
+				files.push_back("Shaders/Shadow/Map.fs");
+				files.push_back("Shaders/Shadow/Map.vs");
+			}
+			if (settings.r_modelShadows) {
+				if (settings.r_sparseShadowMaps) {
+					files.push_back("Shaders/Shadow/ModelSparse.fs");
+					files.push_back("Shaders/Shadow/ModelSparse.vs");
+				} else {
+					files.push_back("Shaders/Shadow/Model.fs");
+					files.push_back("Shaders/Shadow/Model.vs");
+				}
+			} else {
+				files.push_back("Shaders/Shadow/ModelNull.fs");
+				files.push_back("Shaders/Shadow/ModelNull.vs");
+			}
+			if (settings.r_radiosity) {
+				files.push_back("Shaders/Shadow/MapRadiosity.fs");
+				files.push_back("Shaders/Shadow/MapRadiosity.vs");
+			} else {
+				files.push_back("Shaders/Shadow/MapRadiosityNull.fs");
+				files.push_back("Shaders/Shadow/MapRadiosityNull.vs");
+			}
+		}
+
+		struct CoreStage {
+			std::string helpers;
+			std::string mains;
+			void Add(const std::string &text) {
+				if (text.find("void main") != std::string::npos)
+					mains += "\n" + text;
+				else
+					helpers += "\n" + text;
+			}
+			std::string Source() const { return helpers + "\n" + mains; }
+			bool Empty() const {
+				return helpers.find_first_not_of(" \t\n") == std::string::npos &&
+				       mains.find_first_not_of(" \t\n") == std::string::npos;
+			}
+		};
+
+		std::unique_ptr<GLProgram> GLProgramManager::CreateProgramCore(const std::string &name) {
+			SPADES_MARK_FUNCTION();
+			SPLog("Loading GLSL program '%s' as one shader per stage", name.c_str());
+			std::string text = FileManager::ReadAllBytes(name.c_str());
+			std::vector<std::string> lines = SplitIntoLines(text);
+			std::vector<std::string> files;
+
+			for (size_t i = 0; i < lines.size(); i++) {
+				std::string line = TrimSpaces(lines[i]);
+				if (line.empty())
+					break;
+				if (line == "*shadow*")
+					AddShadowFiles(files, settings, false, false);
+				else if (line == "*shadow-lite*")
+					AddShadowFiles(files, settings, false, true);
+				else if (line == "*shadow-variance*")
+					AddShadowFiles(files, settings, true, false);
+				else if (line == "*dlight*") {
+					files.push_back("Shaders/DynamicLight/Common.fs");
+					files.push_back("Shaders/DynamicLight/Common.vs");
+					files.push_back("Shaders/DynamicLight/MapNull.fs");
+					files.push_back("Shaders/DynamicLight/MapNull.vs");
+				} else if (line == "*shadowmap*") {
+					files.push_back("Shaders/ShadowMap/Common.fs");
+					files.push_back("Shaders/ShadowMap/Common.vs");
+					files.push_back("Shaders/ShadowMap/Basic.fs");
+					files.push_back("Shaders/ShadowMap/Basic.vs");
+				} else if (line[0] == '*')
+					SPRaise("Unknown special shader: %s", line.c_str());
+				else if (line[0] == '#')
+					continue;
+				else
+					files.push_back(line);
+			}
+
+			CoreStage vs, fs, gs;
+			for (size_t i = 0; i < files.size(); i++) {
+				std::string src = FileManager::ReadAllBytes(files[i].c_str());
+				CoreStage *stage = &fs;
+				if (files[i].find(".vs") != std::string::npos)
+					stage = &vs;
+				else if (files[i].find(".gs") != std::string::npos)
+					stage = &gs;
+				stage->Add(src);
+			}
+
+			auto p = stmp::make_unique<GLProgram>(&device, name);
+			std::vector<std::unique_ptr<GLShader>> owned;
+			auto attach = [&](const CoreStage &stage, const char *tag) {
+				if (stage.Empty())
+					return;
+				GLShader::Type type = GLShader::FragmentShader;
+				if (std::string(tag).find(".vs") != std::string::npos)
+					type = GLShader::VertexShader;
+				else if (std::string(tag).find(".gs") != std::string::npos)
+					type = GLShader::GeometryShader;
+				auto shader = stmp::make_unique<GLShader>(device, type);
+				shader->AddSource(ShaderFeatureDefines(settings) + stage.Source());
+				Stopwatch sw;
+				shader->Compile();
+				SPLog("Successfully compiled combined stage '%s' for '%s' in %.3fms", tag,
+				      name.c_str(), sw.GetTime() * 1000.);
+				p->Attach(*shader);
+				owned.push_back(std::move(shader));
+			};
+			attach(vs, "combined.vs");
+			attach(fs, "combined.fs");
+			attach(gs, "combined.gs");
+			Stopwatch sw;
+			p->Link();
+			SPLog("Successfully linked GLSL program '%s' in %.3fms", name.c_str(),
+			      sw.GetTime() * 1000.);
+			return p;
+		}
+
 		std::unique_ptr<GLProgram> GLProgramManager::CreateProgram(const std::string &name) {
 			SPADES_MARK_FUNCTION();
+
+			if (device.IsCoreProfile())
+				return CreateProgramCore(name);
 
 			SPLog("Loading GLSL program '%s'", name.c_str());
 			std::string text = FileManager::ReadAllBytes(name.c_str());
@@ -153,34 +309,7 @@ namespace spades {
 
 			auto s = stmp::make_unique<GLShader>(device, type);
 
-			std::string finalSource;
-
-			if (settings.r_hdr) {
-				finalSource += "#define USE_HDR 1\n";
-				finalSource += "#define LINEAR_FRAMEBUFFER 1\n";
-			} else {
-				finalSource += "#define USE_HDR 0\n";
-				finalSource += "#define LINEAR_FRAMEBUFFER 0\n";
-			}
-			if (settings.r_fogShadow) {
-				finalSource += "#define USE_VOLUMETRIC_FOG 1\n";
-			} else {
-				finalSource += "#define USE_VOLUMETRIC_FOG 0\n";
-			}
-
-			if (settings.r_ssao) {
-				finalSource += "#define USE_SSAO 1\n";
-			} else {
-				finalSource += "#define USE_SSAO 0\n";
-			}
-			if (settings.r_radiosity.operator int() >= 2) {
-				finalSource += "#define USE_RADIOSITY 2\n";
-			} else if (settings.r_radiosity.operator int() >= 1) {
-				finalSource += "#define USE_RADIOSITY 1\n";
-			} else {
-				finalSource += "#define USE_RADIOSITY 0\n";
-			}
-
+			std::string finalSource = ShaderFeatureDefines(settings);
 			finalSource += text;
 
 			s->AddSource(finalSource);

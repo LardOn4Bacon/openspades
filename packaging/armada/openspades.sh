@@ -65,6 +65,7 @@ set_cfg r_cameraBlur 0
 set_cfg r_multisamples 0
 set_cfg r_fogShadow 0
 set_cfg r_mapSoftShadow 0
+set_cfg r_ignoreGLErrors 0
 
 # An SSH shell has none of the desktop session's variables. Plasma keeps
 # them on plasmashell and kwin. Copy the ones this launch did not set.
