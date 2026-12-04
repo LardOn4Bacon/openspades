@@ -279,7 +279,16 @@ namespace spades {
 				StartupScreenHelper *helper;
 
 			protected:
-				auto GetRendererType() -> RendererType override { return RendererType::SW; }
+				// The startup window used to ignore r_renderer and always
+				// build a software renderer. The GL probe can succeed and
+				// the next line in the log is still SWRenderer. Follow the
+				// setting so a capable device stays on GL.
+				auto GetRendererType() -> RendererType override {
+					RendererType type = SDLRunner::GetRendererType();
+					SPLog("Startup screen renderer: %s",
+					      type == RendererType::GL ? "gl" : "sw");
+					return type;
+				}
 				client::IAudioDevice *CreateAudioDevice() override {
 					return new audio::NullDevice();
 				}
