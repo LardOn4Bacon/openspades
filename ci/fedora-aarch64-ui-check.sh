@@ -98,6 +98,56 @@ run_ui gl gl
 run_ui sw sw
 echo "Xvfb UI check passed for gl and sw."
 
+# A connect is where the device GC crash happened: ConsoleScreen::AddLine
+# runs while the client still holds the renderer. Nothing is listening on
+# 32887. The client must log the connect and finish a GC cycle without a
+# fatal signal. It may stay in the frame loop or return after the failure.
+home=/tmp/ui-connect
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-connect.txt
+set +e
+cd "$root"
+xvfb-run -a -s '-screen 0 1280x720x24' \
+	env XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_FORCE_GC=1 \
+	timeout 40 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
+code=$?
+set -e
+echo "=== connect renderer exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== connect SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "connect run died on a signal." >&2
+	exit 1
+fi
+if ! grep -F 'Connecting to ' "$log" "$msg"; then
+	echo "connect run did not start a connection." >&2
+	exit 1
+fi
+if ! grep -F 'GC cycle finished' "$log" "$msg"; then
+	echo "connect run did not finish a GC cycle." >&2
+	exit 1
+fi
+if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
+	echo "connect run failed (exit $code)." >&2
+	exit 1
+fi
+echo "Connect UI check passed."
+
 # Headless Weston gives SDL a real Wayland socket and an EGL context, so
 # glewInit takes the no-GLX path that the Pocket hits.
 runtime=/tmp/xdg-wayland

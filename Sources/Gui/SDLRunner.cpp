@@ -19,6 +19,7 @@
  */
 
 #include <cctype>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 
@@ -494,14 +495,27 @@ namespace spades {
 					sdlFlags |= SDL_WINDOW_BORDERLESS;
 #endif
 
+				const char *videoDriver = SDL_GetCurrentVideoDriver();
+				SPLog("SDL window create: driver=%s size=%dx%d fullscreen=%s",
+				      videoDriver != nullptr ? videoDriver : "(none)", width, height,
+				      (sdlFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0 ? "desktop" : "no");
+				std::fprintf(stderr, "SDL window create: driver=%s size=%dx%d fullscreen=%s\n",
+				             videoDriver != nullptr ? videoDriver : "(none)", width, height,
+				             (sdlFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0 ? "desktop" : "no");
+				std::fflush(stderr);
+
 				window = SDL_CreateWindow(caption.c_str(), SDL_WINDOWPOS_CENTERED,
 				                          SDL_WINDOWPOS_CENTERED, width, height, sdlFlags);
 
 				if (!window) {
 					std::string msg = SDL_GetError();
+					std::fprintf(stderr, "SDL window create failed: %s\n", msg.c_str());
+					std::fflush(stderr);
 					SPRaise("Failed to create graphics window: %s", msg.c_str());
 				}
 				SPLog("SDL video driver: %s", SDL_GetCurrentVideoDriver());
+				std::fprintf(stderr, "SDL video driver: %s\n", SDL_GetCurrentVideoDriver());
+				std::fflush(stderr);
 
 #ifdef __APPLE__
 #elif __unix

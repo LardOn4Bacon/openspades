@@ -18,6 +18,8 @@
 
  */
 
+#include <cstdio>
+
 #include <Imports/OpenGL.h>
 #include <Imports/SDL.h>
 
@@ -160,6 +162,9 @@ namespace spades {
 			const char *glewText = reinterpret_cast<const char *>(glewGetErrorString(err));
 			SPLog("GLEW init returned code %u (%s)", static_cast<unsigned>(err),
 			      glewText != nullptr ? glewText : "");
+			std::fprintf(stderr, "GLEW init returned code %u (%s)\n", static_cast<unsigned>(err),
+			             glewText != nullptr ? glewText : "");
+			std::fflush(stderr);
 			if (err == GLEW_ERROR_NO_GLX_DISPLAY) {
 				SPLog("No GLX display. Continuing with the current OpenGL context.");
 				err = GLEW_OK;
@@ -184,6 +189,8 @@ namespace spades {
 			int alphaBits = -1;
 			SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alphaBits);
 			SPLog("GL alpha size %d", alphaBits);
+			std::fprintf(stderr, "GL alpha size %d\n", alphaBits);
+			std::fflush(stderr);
 			glClearColor(0.f, 0.f, 0.f, 1.f);
 			glClear(GL_COLOR_BUFFER_BIT);
 
@@ -284,7 +291,16 @@ namespace spades {
 		}
 
 		void SDLGLDevice::Swap() {
-			// glFinish();
+			// Wayland and Gamescope composite the buffer's alpha. The menu
+			// does not write a solid alpha, so the window is invisible.
+			// Force the presented buffer's alpha to 1 without touching color.
+			if (glBindFramebuffer && glColorMask && glClearColor && glClear) {
+				glBindFramebuffer(GL_FRAMEBUFFER, 0);
+				glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+				glClearColor(0.f, 0.f, 0.f, 1.f);
+				glClear(GL_COLOR_BUFFER_BIT);
+				glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+			}
 			CheckErrorAlways();
 			SDL_GL_SwapWindow(window);
 #if 0
