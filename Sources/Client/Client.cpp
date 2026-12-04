@@ -20,6 +20,7 @@
  */
 
 #include <cstdarg>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
 
@@ -613,13 +614,15 @@ namespace spades {
 			// Well done!
 			renderer->FrameDone();
 			const char *offlineWorld = std::getenv("OPENSPADES_OFFLINE_WORLD");
-			if (offlineWorld != nullptr && offlineWorld[0] != '\0' && offlineWorld[0] != '0') {
+			if (world && offlineWorld != nullptr && offlineWorld[0] != '\0' &&
+			    offlineWorld[0] != '0') {
 				static int offlineFrames = 0;
 				if (++offlineFrames == 2) {
 					Handle<Bitmap> shot = renderer->ReadBitmap();
 					RejectWhiteFrame(*shot);
 					// Leave before the rest of the frame loop. A full map on
 					// llvmpipe does not return from SIGTERM promptly.
+					std::fflush(nullptr);
 					std::_Exit(0);
 				}
 			}
