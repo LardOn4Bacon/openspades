@@ -26,6 +26,7 @@
 
 #include "GamepadInput.h"
 #include "SDLRunner.h"
+#include <Client/UIScale.h>
 
 #include "Icon.h"
 #include "SDLGLDevice.h"
@@ -211,6 +212,13 @@ namespace spades {
 				bool lastGui = false;
 				bool lastAlt = false;
 				bool absoluteMouseCoord = true;
+				// Leaving relative mode warps the OS cursor and posts a motion
+				// event. That is not the player moving the mouse, so the menu
+				// pointer stays hidden until a later motion leaves that spot.
+				bool dropWarp = false;
+				bool haveWarpAnchor = false;
+				int warpAnchorX = 0;
+				int warpAnchorY = 0;
 
 				SPLog("Starting Client Loop");
 
@@ -322,11 +330,40 @@ namespace spades {
 
 					bool ab = view->NeedsAbsoluteMouseCoordinate();
 					if (ab != absoluteMouseCoord) {
+						bool openingMenu = ab;
 						absoluteMouseCoord = ab;
 						SDL_SetRelativeMouseMode(absoluteMouseCoord ? SDL_FALSE : SDL_TRUE);
+						if (openingMenu) {
+							SDL_FlushEvent(SDL_MOUSEMOTION);
+							client::ResetRealMouseMove();
+							dropWarp = true;
+							haveWarpAnchor = false;
+							SPLog("Menu mouse mode: dropped the relative-mode warp");
+						}
 					}
 
 					while (SDL_PollEvent(&event)) {
+						if (event.type == SDL_MOUSEMOTION && absoluteMouseCoord && dropWarp) {
+							if (!haveWarpAnchor) {
+								haveWarpAnchor = true;
+								warpAnchorX = event.motion.x;
+								warpAnchorY = event.motion.y;
+								SPLog("Menu mouse mode: ignored warp motion at %d,%d", warpAnchorX,
+								      warpAnchorY);
+								continue;
+							}
+							int dx = event.motion.x - warpAnchorX;
+							int dy = event.motion.y - warpAnchorY;
+							if (dx < 0)
+								dx = -dx;
+							if (dy < 0)
+								dy = -dy;
+							if (dx <= 2 && dy <= 2)
+								continue;
+							dropWarp = false;
+						}
+						if (event.type == SDL_MOUSEMOTION && absoluteMouseCoord && !dropWarp)
+							client::NoteRealMouseMove();
 						ProcessEvent(event, *view);
 					}
 					gamepad.Update(*view, (float)dt / 1000.f);

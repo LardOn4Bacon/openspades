@@ -27,5 +27,12 @@ namespace spades {
 		// the before config and leaves the default for the after config.
 		float UIScale();
 		float UIPx(float designPixels);
+
+		// A menu pointer is allowed only after a real absolute mouse move.
+		// Leaving relative mouse mode warps the cursor and must not count.
+		void ResetRealMouseMove();
+		void NoteRealMouseMove();
+		bool RealMouseMoved();
+		void NoteUIPointer(bool drawn);
 	}
 }

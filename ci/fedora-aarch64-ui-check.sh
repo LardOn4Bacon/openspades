@@ -6,6 +6,24 @@
 # SquareFontBig.png exists. It is not copied into the uploaded archive.
 set -euo pipefail
 
+forbid_pointer_before_mouse() {
+	local log=$1 msg=$2 name=$3
+	if grep -F 'UI pointer drawn before mouse move' "$log" ||
+		{ [ -f "$msg" ] && grep -F 'UI pointer drawn before mouse move' "$msg"; }; then
+		echo "$name drew the menu pointer before the mouse moved." >&2
+		exit 1
+	fi
+}
+
+require_pointer_hidden() {
+	local log=$1 msg=$2 name=$3
+	if ! grep -F 'UI pointer hidden' "$log" &&
+		{ [ ! -f "$msg" ] || ! grep -F 'UI pointer hidden' "$msg"; }; then
+		echo "$name did not record the menu pointer as hidden." >&2
+		exit 1
+	fi
+}
+
 forbid_stale_images() {
 	local log=$1 msg=$2 name=$3
 	if grep -F 'deleted while the image is still alive' "$log" "$msg"; then
@@ -133,6 +151,8 @@ run_ui() {
 		exit 1
 	fi
 	forbid_stale_images "$log" "$msg" "$name"
+	forbid_pointer_before_mouse "$log" "$msg" "$name"
+	require_pointer_hidden "$log" "$msg" "$name"
 	echo "$name renderer stayed in the frame loop."
 }
 
@@ -227,6 +247,8 @@ if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "menu-connect"
+forbid_pointer_before_mouse "$log" "$msg" "menu-connect"
+require_pointer_hidden "$log" "$msg" "menu-connect"
 echo "Menu connect UI check passed."
 
 # Main screen, then a client whose map is delayed so the connect splash
@@ -306,6 +328,7 @@ if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log"
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "join-cycle"
+forbid_pointer_before_mouse "$log" "$msg" "join-cycle"
 echo "Join cycle UI check passed."
 
 # A connect is where the device GC crash happened: ConsoleScreen::AddLine
@@ -386,6 +409,7 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "connect"
+forbid_pointer_before_mouse "$log" "$msg" "connect"
 echo "Connect UI check passed."
 
 # A real client world: one player, the map, models, the HUD, the limbo menu,
@@ -456,6 +480,7 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 137 ] && [ "$code" -ne 0 ]; then
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "world"
+forbid_pointer_before_mouse "$log" "$msg" "world"
 echo "In-game world UI check passed."
 
 # Headless Weston gives SDL a real Wayland socket and an EGL context, so
@@ -562,6 +587,8 @@ if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "wayland"
+forbid_pointer_before_mouse "$log" "$msg" "wayland"
+require_pointer_hidden "$log" "$msg" "wayland"
 echo "Wayland UI check passed."
 
 # The device launches via openspades.sh, shows the startup window, then the
@@ -681,6 +708,8 @@ if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log"
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "launcher"
+forbid_pointer_before_mouse "$log" "$msg" "launcher"
+require_pointer_hidden "$log" "$msg" "launcher"
 echo "Launcher UI check passed."
 
 # 1920x1080 controller screens. The before pass sets cg_uiScale to 1.
@@ -779,6 +808,8 @@ run_ui_tour() {
 		exit 1
 	fi
 	forbid_stale_images "$log" "$msg" "ui tour $label"
+	forbid_pointer_before_mouse "$log" "$msg" "ui tour $label"
+	require_pointer_hidden "$log" "$msg" "ui tour $label"
 	local name
 	local expect
 	case "$mode" in

@@ -20,6 +20,7 @@
 
 #include "UIScale.h"
 
+#include <Core/Debug.h>
 #include <Core/Settings.h>
 #include <ScriptBindings/ScriptManager.h>
 
@@ -42,8 +43,33 @@ namespace spades {
 		float UIPx(float designPixels) { return designPixels * UIScale(); }
 
 		namespace {
+			bool g_realMouseMoved = false;
+		}
+
+		void ResetRealMouseMove() { g_realMouseMoved = false; }
+
+		void NoteRealMouseMove() { g_realMouseMoved = true; }
+
+		bool RealMouseMoved() { return g_realMouseMoved; }
+
+		void NoteUIPointer(bool drawn) {
+			static int last = -1;
+			int now = drawn ? 1 : 0;
+			if (now == last)
+				return;
+			last = now;
+			if (drawn && !g_realMouseMoved)
+				SPLog("UI pointer drawn before mouse move");
+			else if (!drawn)
+				SPLog("UI pointer hidden");
+			else
+				SPLog("UI pointer drawn");
+		}
+
+		namespace {
 			float ScriptScale() { return UIScale(); }
 			float ScriptPx(float designPixels) { return UIPx(designPixels); }
+			void ScriptNotePointer(bool drawn) { NoteUIPointer(drawn); }
 
 			class UIScaleScriptRegistrar : public ScriptObjectRegistrar {
 			public:
@@ -58,6 +84,9 @@ namespace spades {
 					manager->CheckError(r);
 					r = eng->RegisterGlobalFunction("float UiPx(float)", asFUNCTION(ScriptPx),
 					                                asCALL_CDECL);
+					manager->CheckError(r);
+					r = eng->RegisterGlobalFunction("void NoteUIPointer(bool)",
+					                                asFUNCTION(ScriptNotePointer), asCALL_CDECL);
 					manager->CheckError(r);
 					eng->SetDefaultNamespace("");
 				}
