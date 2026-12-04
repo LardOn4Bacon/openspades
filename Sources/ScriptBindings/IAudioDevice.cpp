@@ -28,6 +28,8 @@ namespace spades {
 		
 		
 		class AudioDeviceRegistrar: public ScriptObjectRegistrar {
+			static void AddRef(IAudioDevice *self) { self->AddRef(); }
+			static void Release(IAudioDevice *self) { self->Release(); }
 			static void AudioParamFactory(AudioParam *p) {
 				new(p) AudioParam();
 			}
@@ -63,13 +65,13 @@ namespace spades {
 					case PhaseObjectMember:
 						r = eng->RegisterObjectBehaviour("AudioDevice",
 														 asBEHAVE_ADDREF, "void f()",
-														 asMETHOD(IAudioDevice, AddRef),
-														 asCALL_THISCALL);
+														 asFUNCTION(AddRef),
+														 asCALL_CDECL_OBJFIRST);
 						manager->CheckError(r);
 						r = eng->RegisterObjectBehaviour("AudioDevice",
 														 asBEHAVE_RELEASE, "void f()",
-														 asMETHOD(IAudioDevice, Release),
-														 asCALL_THISCALL);
+														 asFUNCTION(Release),
+														 asCALL_CDECL_OBJFIRST);
 						manager->CheckError(r);
 						r = eng->RegisterObjectMethod("AudioDevice",
 													  "AudioChunk@ RegisterSound(const string& in)",

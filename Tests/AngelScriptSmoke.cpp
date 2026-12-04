@@ -307,8 +307,13 @@ int RunScript(asIScriptEngine *engine) {
                 return 41;
             if (DeviceRefs() < deviceBefore || DeviceDestroyed() != 0)
                 return 42;
+
+            // Leave a global handle so C++ can collect after Main returns
+            // without the local variables still protecting the object.
+            @g_hold = pinned;
             return 0;
         }
+        GcNative@ g_hold;
         Font@ g_kept;
         int MakeCycle() {
             Link@ x = Link();
@@ -358,6 +363,20 @@ int RunScript(asIScriptEngine *engine) {
 		return 1;
 	}
 	int codeResult = static_cast<int>(ctx->GetReturnDWord());
+	// Main stored the native object in a global. Collect from C++ the same
+	// way the console does after AddLine: several full cycles, object still held.
+	for (int i = 0; i < 6; ++i)
+		engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE | asGC_DESTROY_GARBAGE);
+	int settled = PinnedRefs();
+	for (int i = 0; i < 6; ++i)
+		engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE | asGC_DESTROY_GARBAGE);
+	// The C++ pin and the script global are two real references. Further
+	// cycles must not keep releasing the object.
+	if (!GcNative::pinned || settled < 2 || PinnedRefs() != settled) {
+		std::fprintf(stderr, "pinned refs settled %d then %d live %d\n", settled, PinnedRefs(),
+		             GcNative::live);
+		Fail("full GC dropped a native object a script handle still owns");
+	}
 	ctx->Release();
 	ctx = nullptr;
 	// Locals are gone. The global handle still owns one font. The cycle
