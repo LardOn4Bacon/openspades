@@ -308,18 +308,18 @@ namespace spades {
                 }
             }
 
-            private void CollectGamepadTargets(UIElement @e, UIElement @[] @out) {
+            private void CollectGamepadTargets(UIElement @e, UIElement @[] @found) {
                 if (e is null or not e.Visible or not e.Enable)
                     return;
                 if (e.GamepadFocusable and e.Size.x >= 8.f and e.Size.y >= 8.f) {
                     Vector2 p = e.ScreenPosition;
                     if (p.x + e.Size.x > 0.f and p.y + e.Size.y > 0.f and
                         p.x < renderer.ScreenWidth and p.y < renderer.ScreenHeight)
-                        out.insertLast(e);
+                        found.insertLast(e);
                 }
                 UIElementIterator it(e);
                 while (it.MoveNext())
-                    CollectGamepadTargets(it.Current, out);
+                    CollectGamepadTargets(it.Current, found);
             }
 
             private UIElement @FindGamepadTarget(UIElement @from, float dirX, float dirY) {
