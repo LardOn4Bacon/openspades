@@ -18,6 +18,7 @@
 
  */
 
+#include "GamepadChoice.h"
 #include "GamepadInput.h"
 
 #include <cctype>
@@ -136,18 +137,6 @@ namespace spades {
 				return out;
 			}
 
-			// InputPlumber's xbox-series target is USB 045e:0b12. SDL's GUID
-			// stores that as 5e040000120b. The rsinput pad and the Steam pad
-			// are different devices; opening all three delivers each press
-			// three times.
-			bool IsInputPlumberSeries(int deviceIndex) {
-				std::string guid = GuidText(SDL_JoystickGetDeviceGUID(deviceIndex));
-				if (guid.find("5e040000120b") != std::string::npos)
-					return true;
-				const char *name = SDL_JoystickNameForIndex(deviceIndex);
-				return name != nullptr && std::strstr(name, "Xbox Series") != nullptr;
-			}
-
 			void LogJoystick(int deviceIndex) {
 				SDL_Joystick *joy = SDL_JoystickOpen(deviceIndex);
 				const char *name = joy ? SDL_JoystickName(joy) : SDL_JoystickNameForIndex(deviceIndex);
@@ -167,30 +156,29 @@ namespace spades {
 		void GamepadInput::OpenAll() {
 			SDL_GameControllerEventState(SDL_ENABLE);
 			SDL_JoystickEventState(SDL_ENABLE);
-			int chosen = -1;
-			int fallback = -1;
 			int count = SDL_NumJoysticks();
 			SPLog("SDL reports %d joystick(s)", count);
+			std::vector<ControllerCandidate> candidates;
+			candidates.reserve(static_cast<std::size_t>(count));
 			for (int i = 0; i < count; ++i) {
 				LogJoystick(i);
-				if (SDL_IsGameController(i) != SDL_TRUE)
-					continue;
-				if (fallback < 0)
-					fallback = i;
-				if (IsInputPlumberSeries(i))
-					chosen = i;
+				ControllerCandidate candidate;
+				candidate.guid = GuidText(SDL_JoystickGetDeviceGUID(i));
+				candidate.gameController = SDL_IsGameController(i) == SDL_TRUE;
+				candidates.push_back(candidate);
 			}
-			if (chosen < 0)
-				chosen = fallback;
+			// Elite (045e:0b00) before Series (045e:0b12), then the first other pad.
+			int chosen = ChooseControllerIndex(candidates);
 			if (chosen < 0) {
 				SPLog("No GameController to use");
 				return;
 			}
 			OpenIndex(chosen);
 			const char *name = SDL_JoystickNameForIndex(chosen);
-			SPLog("Using controller '%s' device %d instance %d. Other pads stay closed.",
+			SPLog("Using controller '%s' device %d instance %d guid %s. Other pads stay closed.",
 			      name != nullptr ? name : "(null)", chosen,
-			      static_cast<int>(SDL_JoystickGetDeviceInstanceID(chosen)));
+			      static_cast<int>(SDL_JoystickGetDeviceInstanceID(chosen)),
+			      candidates[static_cast<std::size_t>(chosen)].guid.c_str());
 		}
 
 		void GamepadInput::OpenIndex(int deviceIndex) {

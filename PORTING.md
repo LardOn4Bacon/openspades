@@ -135,6 +135,8 @@ The header comments in `include/SDL_gamecontroller.h` describe Elite paddle posi
 
 After the Elite pad is the one SDL opens, the two rear buttons use those default tool binds. No game change is required for that.
 
+The game opens one GameController. It prefers the InputPlumber elite GUID (`5e040000000b`, `045e:0b00`) over the series GUID (`5e040000120b`, `045e:0b12`), then the first other gamecontroller. The match is the GUID vendor and product, not the device name. `Tests/GamepadChoiceTest.cpp` checks that order.
+
 ## Sources
 
 - InputPlumber 0.85.0, commit `0f4b1995e9427463ac8af68ddcf316d07ca8a4dd`: `src/input/target/xpad.rs`, `src/input/event/evdev.rs`, `src/input/source/evdev/gamepad.rs`, `src/input/composite_device/targets.rs`, `src/input/composite_device/mod.rs`, `src/input/manager.rs`, `src/config/path.rs`, `src/config/capability_map.rs`, `rootfs/usr/share/inputplumber/capability_maps/rsinput_type1.yaml`, `rootfs/usr/share/inputplumber/devices/50-ayn_odin2.yaml`

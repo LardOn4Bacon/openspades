@@ -107,6 +107,12 @@ if [ ! -x build/bin/openspades-as-smoke ]; then
 fi
 echo "Running AngelScript smoke test"
 ./build/bin/openspades-as-smoke
+if [ ! -x build/bin/openspades-gamepad-choice ]; then
+	echo "openspades-gamepad-choice was not built" >&2
+	exit 1
+fi
+echo "Running gamepad choice test"
+./build/bin/openspades-gamepad-choice
 
 link_txt=$(find build -path '*OpenSpades.dir/link.txt' | head -1)
 if [ -z "$link_txt" ] || ! grep -q '/usr/local/lib64/libSDL2' "$link_txt"; then
