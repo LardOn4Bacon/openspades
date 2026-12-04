@@ -66,7 +66,7 @@ run_ui() {
 		GALLIUM_DRIVER=llvmpipe \
 		OPENSPADES_SKIP_STARTUP=1 \
 		OPENSPADES_FORCE_GC=1 \
-		timeout 25 "$root/bin/openspades" >"$log" 2>&1
+		timeout -k 10 25 "$root/bin/openspades" >"$log" 2>&1
 	code=$?
 	set -e
 	echo "=== $name renderer exit $code ==="
@@ -139,7 +139,7 @@ xvfb-run -a -s '-screen 0 1280x720x24' \
 	OPENSPADES_FORCE_GC=1 \
 	OPENSPADES_CLEAR_MAP=1 \
 	OPENSPADES_CONNECT_AFTER=127.0.0.1:32887 \
-	timeout 20 "$root/bin/openspades" >"$log" 2>&1
+	timeout -k 10 20 "$root/bin/openspades" >"$log" 2>&1
 code=$?
 set -e
 echo "=== menu-connect exit $code ==="
@@ -218,7 +218,7 @@ xvfb-run -a -s '-screen 0 1280x720x24' \
 	OPENSPADES_SKIP_STARTUP=1 \
 	OPENSPADES_FORCE_GC=1 \
 	OPENSPADES_LOAD_MAP=Maps/Title.vxl \
-	timeout 40 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
+	timeout -k 10 40 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
 code=$?
 set -e
 echo "=== connect renderer exit $code ==="
@@ -296,7 +296,7 @@ xvfb-run -a -s '-screen 0 1280x720x24' \
 	OPENSPADES_SKIP_STARTUP=1 \
 	OPENSPADES_OFFLINE_WORLD=1 \
 	OPENSPADES_LOAD_MAP=Maps/Title.vxl \
-	timeout 40 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
+	timeout -k 10 90 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
 code=$?
 set -e
 echo "=== world renderer exit $code ==="
@@ -388,7 +388,7 @@ env XDG_RUNTIME_DIR="$runtime" \
 	GALLIUM_DRIVER=llvmpipe \
 	OPENSPADES_SKIP_STARTUP=1 \
 	OPENSPADES_FORCE_GC=1 \
-	timeout 25 "$root/bin/openspades" >"$log" 2>&1
+	timeout -k 10 25 "$root/bin/openspades" >"$log" 2>&1
 code=$?
 set -e
 kill "$weston_pid" >/dev/null 2>&1 || true

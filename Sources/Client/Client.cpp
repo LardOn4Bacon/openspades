@@ -615,7 +615,7 @@ namespace spades {
 			const char *offlineWorld = std::getenv("OPENSPADES_OFFLINE_WORLD");
 			if (offlineWorld != nullptr && offlineWorld[0] != '\0' && offlineWorld[0] != '0') {
 				static int offlineFrames = 0;
-				if (++offlineFrames == 5) {
+				if (++offlineFrames == 2) {
 					Handle<Bitmap> shot = renderer->ReadBitmap();
 					RejectWhiteFrame(*shot);
 				}
