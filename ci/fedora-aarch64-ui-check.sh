@@ -62,7 +62,7 @@ run_ui() {
 	# driver accepts the defaults.
 	# The main screen opens OpenAL. This container has no sound device, so
 	# the null driver keeps the frame loop and the GC running.
-	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\n' \
+	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\ncg_uiScale: 1\n' \
 		"$renderer" >"$home/openspades/Resources/SPConfig.cfg"
 
 	log="/tmp/openspades-ui-$name.txt"
@@ -149,7 +149,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-menu-connect.txt
 set +e
@@ -238,7 +238,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-joincycle.txt
 set +e
@@ -317,7 +317,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 1\nr_water: 2\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 1\nr_water: 2\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-connect.txt
 set +e
@@ -396,7 +396,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 0\nr_water: 1\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 1\nr_modelShadows: 1\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 0\nr_water: 1\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 1\nr_modelShadows: 1\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-world.txt
 set +e
@@ -489,7 +489,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-wayland.txt
 set +e
@@ -572,7 +572,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 1\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 1\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-launcher.txt
 set +e

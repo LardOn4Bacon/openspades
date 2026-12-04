@@ -319,9 +319,10 @@ namespace spades {
 
             float TrackBarLength {
                 get {
-                    return Max(TrackBarAreaLength *
-                                   (LargeChange / (MaxValue - MinValue + LargeChange)),
-                               40.f);
+                    float span = float(MaxValue - MinValue + LargeChange);
+                    if (span <= 0.f || TrackBarAreaLength <= 0.f)
+                        return Max(TrackBarAreaLength, 0.f);
+                    return Max(TrackBarAreaLength * (float(LargeChange) / span), 40.f);
                 }
             }
 

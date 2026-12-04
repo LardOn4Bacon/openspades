@@ -223,8 +223,10 @@ namespace spades {
             }
             {
                 @serverList = spades::ui::ListView(Manager);
-                serverList.Bounds = AABB2(contentsLeft, listY, contentsWidth,
-                                          footerPos - listY - spades::UiPx(10.f));
+                float listH = footerPos - listY - spades::UiPx(10.f);
+                if (listH < spades::UiPx(48.f))
+                    listH = spades::UiPx(48.f);
+                serverList.Bounds = AABB2(contentsLeft, listY, contentsWidth, listH);
                 AddChild(serverList);
             }
             {
