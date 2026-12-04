@@ -31,6 +31,7 @@ namespace spades {
 			SDL_Window *window;
 			SDL_GLContext context;
 			int w, h;
+			unsigned defaultVao = 0;
 
 		protected:
 			~SDLGLDevice();

@@ -196,6 +196,16 @@ namespace spades {
 			requireEntry(reinterpret_cast<const void *>(glGenFramebuffers), "glGenFramebuffers");
 #endif
 			SPLog("GLEW initialized");
+			// Core profile has no default vertex array. Without one bound,
+			// glVertexAttribPointer and the draws that follow are
+			// INVALID_OPERATION.
+			if (glGenVertexArrays && glBindVertexArray) {
+				GLuint vao = 0;
+				glGenVertexArrays(1, &vao);
+				glBindVertexArray(vao);
+				defaultVao = vao;
+				SPLog("Bound default vertex array %u", defaultVao);
+			}
 			int alphaBits = -1;
 			SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alphaBits);
 			SPLog("GL alpha size %d", alphaBits);
