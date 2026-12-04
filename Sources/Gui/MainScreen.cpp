@@ -241,18 +241,30 @@ namespace spades {
 
 		void MainScreen::RunFrame(float dt) {
 			SPADES_MARK_FUNCTION();
-			if (subview) {
+			// A client failure used to fall through into the title script in the
+			// same call. That script's EndScene then threw with the map already
+			// cleared, and that second exception was the one the runner reported.
+			auto runSubview = [&]() -> bool {
+				if (!subview)
+					return false;
 				try {
 					subview->RunFrame(dt);
-					return;
 				} catch (const std::exception &ex) {
 					SPLog("[!] Error while running a game client: %s", ex.what());
 					subview->Closing();
 					subview = NULL;
-					RestoreRenderer();
+					try {
+						RestoreRenderer();
+					} catch (const std::exception &restoreEx) {
+						SPLog("[!] Error while restoring the main screen renderer: %s",
+						      restoreEx.what());
+					}
 					helper->errorMessage = ex.what();
 				}
-			}
+				return true;
+			};
+			if (runSubview())
+				return;
 			if (timeToStartInitialization > 100.f) {
 				timeToStartInitialization = 0.2f;
 			}
@@ -265,6 +277,33 @@ namespace spades {
 				}
 				return;
 			}
+
+			if (ui && !subview) {
+				const char *clearMap = std::getenv("OPENSPADES_CLEAR_MAP");
+				if (clearMap != nullptr && clearMap[0] != '\0' && clearMap[0] != '0') {
+					static int clearFrames = 0;
+					static bool cleared = false;
+					if (!cleared && ++clearFrames >= 3) {
+						cleared = true;
+						SPLog("Test clear map before title EndScene");
+						renderer->SetGameMap(stmp::optional<client::GameMap &>());
+					}
+				}
+				const char *autoHost = std::getenv("OPENSPADES_CONNECT_AFTER");
+				if (autoHost != nullptr && autoHost[0] != '\0') {
+					static int connectFrames = 0;
+					static bool connected = false;
+					if (!connected && ++connectFrames >= 8) {
+						connected = true;
+						SPLog("Test connect from main screen to %s", autoHost);
+						std::string err = Connect(ServerAddress(autoHost, ProtocolVersion::v075));
+						if (!err.empty())
+							SPLog("Test connect from main screen failed: %s", err.c_str());
+					}
+				}
+			}
+			if (runSubview())
+				return;
 
 			ScopedPrivilegeEscalation privilege;
 			static ScriptFunction func("MainScreenUI", "void RunFrame(float)");
@@ -293,7 +332,12 @@ namespace spades {
 					if (subview->WantsToBeClosed()) {
 						subview->Closing();
 						subview = NULL;
-						RestoreRenderer();
+						try {
+							RestoreRenderer();
+						} catch (const std::exception &restoreEx) {
+							SPLog("[!] Error while restoring the main screen renderer: %s",
+							      restoreEx.what());
+						}
 					} else {
 						return;
 					}
@@ -301,8 +345,14 @@ namespace spades {
 					SPLog("[!] Error while running a game client: %s", ex.what());
 					subview->Closing();
 					subview = NULL;
-					RestoreRenderer();
+					try {
+						RestoreRenderer();
+					} catch (const std::exception &restoreEx) {
+						SPLog("[!] Error while restoring the main screen renderer: %s",
+						      restoreEx.what());
+					}
 					helper->errorMessage = ex.what();
+					return;
 				}
 			}
 

@@ -5006,7 +5006,7 @@ void *asCScriptEngine::CreateScriptObject(const asITypeInfo *type)
 		{
 			asIScriptContext *ctx = asGetActiveContext();
 			if( ctx )
-				ctx->SetException(TXT_EXCEPTION_CAUGHT);
+				asDescribeCaughtException(ctx);
 		}
 #endif
 	}
@@ -5024,7 +5024,7 @@ void *asCScriptEngine::CreateScriptObject(const asITypeInfo *type)
 		{
 			asIScriptContext *ctx = asGetActiveContext();
 			if( ctx )
-				ctx->SetException(TXT_EXCEPTION_CAUGHT);
+				asDescribeCaughtException(ctx);
 		}
 #endif
 	}
@@ -5055,7 +5055,7 @@ void *asCScriptEngine::CreateScriptObject(const asITypeInfo *type)
 			{
 				asIScriptContext *ctx = asGetActiveContext();
 				if( ctx )
-					ctx->SetException(TXT_EXCEPTION_CAUGHT);
+					asDescribeCaughtException(ctx);
 
 				// Free the memory
 				CallFree(ptr);
@@ -5111,7 +5111,7 @@ void *asCScriptEngine::CreateScriptObjectCopy(void *origObj, const asITypeInfo *
 		{
 			asIScriptContext *ctx = asGetActiveContext();
 			if( ctx )
-				ctx->SetException(TXT_EXCEPTION_CAUGHT);
+				asDescribeCaughtException(ctx);
 
 			// Free the memory
 			CallFree(newObj);

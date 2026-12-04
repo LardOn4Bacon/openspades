@@ -48,6 +48,12 @@
 
 BEGIN_AS_NAMESPACE
 
+class asIScriptContext;
+
+// Called from a catch (...) around a registered function. Keeps the C++
+// exception text; the VM otherwise replaces it with a generic message.
+void asDescribeCaughtException(asIScriptContext *ctx);
+
 class asCScriptFunction;
 class asCScriptEngine;
 

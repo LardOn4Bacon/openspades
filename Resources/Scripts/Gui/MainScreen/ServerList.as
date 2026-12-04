@@ -73,6 +73,15 @@ namespace spades {
                           Vector4(1, 1, 1, 1));
             }
         }
+        // Mouse double-click connects. Gamepad A is that confirm: select the
+        // row, then run the double-click handler.
+        bool GamepadActivate() {
+            Hover = true;
+            OnActivated();
+            OnDoubleClicked();
+            PlayActivateSound();
+            return true;
+        }
     }
 
     funcdef void ServerListItemEventHandler(ServerListModel @sender, MainScreenServerItem @item);

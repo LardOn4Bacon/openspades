@@ -1728,6 +1728,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::Uniform(Integer loc, Float x) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform1f)
 				glUniform1f(loc, x);
@@ -1742,6 +1744,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Float x, Float y) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform2f)
 				glUniform2f(loc, x, y);
@@ -1756,6 +1760,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Float x, Float y, Float z) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform3f)
 				glUniform3f(loc, x, y, z);
@@ -1770,6 +1776,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Float x, Float y, Float z, Float w) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform4f)
 				glUniform4f(loc, x, y, z, w);
@@ -1785,6 +1793,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::Uniform(Integer loc, Integer x) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform1i)
 				glUniform1i(loc, x);
@@ -1799,6 +1809,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Integer x, Integer y) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform2i)
 				glUniform2i(loc, x, y);
@@ -1813,6 +1825,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Integer x, Integer y, Integer z) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform3i)
 				glUniform3i(loc, x, y, z);
@@ -1827,6 +1841,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Integer x, Integer y, Integer z, Integer w) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform4i)
 				glUniform4i(loc, x, y, z, w);
@@ -1841,6 +1857,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, bool transpose, const spades::Matrix4 &mat) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniformMatrix4fv)
 				glUniformMatrix4fv(loc, 1, transpose ? GL_TRUE : GL_FALSE, mat.m);

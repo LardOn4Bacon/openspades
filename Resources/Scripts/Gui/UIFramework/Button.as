@@ -74,6 +74,18 @@ namespace spades {
                 }
             }
 
+            // Rows and headers are ButtonBase, not Button. Without this, gamepad
+            // A on a focused row returns false and looks dead.
+            bool GamepadActivate() {
+                Hover = true;
+                if (Toggle)
+                    Toggled = not Toggled;
+                OnActivated();
+                PlayActivateSound();
+                return true;
+            }
+            void OnGamepadFocus(bool focused) { Hover = focused; }
+
             private void RepeatTimerFired(Timer @timer) {
                 OnActivated();
                 timer.Interval = 0.1f;

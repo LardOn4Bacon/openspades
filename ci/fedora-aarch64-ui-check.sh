@@ -98,6 +98,78 @@ run_ui gl gl
 run_ui sw sw
 echo "Xvfb UI check passed for gl and sw."
 
+# The device crash was gamepad confirm on a server row: connect clears the
+# title map, then the main screen calls EndScene. OPENSPADES_CLEAR_MAP drops
+# the map while the title script is still drawing. OPENSPADES_CONNECT_AFTER
+# then connects from that screen, the same order as the confirm path.
+home=/tmp/ui-menu-connect
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-menu-connect.txt
+set +e
+cd "$root"
+xvfb-run -a -s '-screen 0 1280x720x24' \
+	env XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_FORCE_GC=1 \
+	OPENSPADES_CLEAR_MAP=1 \
+	OPENSPADES_CONNECT_AFTER=127.0.0.1:32887 \
+	timeout 20 "$root/bin/openspades" >"$log" 2>&1
+code=$?
+set -e
+echo "=== menu-connect exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== menu-connect SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "menu-connect run died on a signal." >&2
+	exit 1
+fi
+if grep -F 'Unhandled exception' "$log" || { [ -f "$msg" ] && grep -F 'Unhandled exception' "$msg"; }; then
+	echo "menu-connect run hit an unhandled exception." >&2
+	exit 1
+fi
+if ! grep -F 'Starting main screen' "$log" "$msg"; then
+	echo "menu-connect run did not reach the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'Test clear map before title EndScene' "$log" "$msg"; then
+	echo "menu-connect run did not clear the title map." >&2
+	exit 1
+fi
+if ! grep -F 'EndScene with no map' "$log" "$msg"; then
+	echo "menu-connect run did not take the empty-map EndScene path." >&2
+	exit 1
+fi
+if ! grep -F 'Test connect from main screen' "$log" "$msg"; then
+	echo "menu-connect run did not connect from the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'Connecting to ' "$log" "$msg"; then
+	echo "menu-connect run did not start a connection." >&2
+	exit 1
+fi
+if ! grep -F 'GC cycle finished' "$log" "$msg"; then
+	echo "menu-connect run did not finish a GC cycle." >&2
+	exit 1
+fi
+if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
+	echo "menu-connect run failed (exit $code)." >&2
+	exit 1
+fi
+echo "Menu connect UI check passed."
+
 # A connect is where the device GC crash happened: ConsoleScreen::AddLine
 # runs while the client still holds the renderer. Nothing is listening on
 # 32887. The client must log the connect and finish a GC cycle without a

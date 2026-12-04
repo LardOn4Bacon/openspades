@@ -732,6 +732,33 @@ namespace spades {
 			EnsureInitialized();
 			EnsureSceneStarted();
 
+			// A connect drops the title map before the next main-screen frame.
+			// The world, water, and shadow passes below assume those renderers.
+			// On the device that frame threw out of MainScreenUI::RunFrame.
+			if (!map) {
+				duringSceneRendering = false;
+				renderingMirror = false;
+				static bool logged = false;
+				if (!logged) {
+					logged = true;
+					SPLog("EndScene with no map; skipping world render");
+				}
+				device->BindFramebuffer(IGLDevice::Framebuffer, 0);
+				device->Viewport(0, 0, device->ScreenWidth(), device->ScreenHeight());
+				device->ClearColor(0.f, 0.f, 0.f, 1.f);
+				device->Clear(
+				  (IGLDevice::Enum)(IGLDevice::ColorBufferBit | IGLDevice::DepthBufferBit));
+				if (modelRenderer)
+					modelRenderer->Clear();
+				if (spriteRenderer)
+					spriteRenderer->Clear();
+				if (longSpriteRenderer)
+					longSpriteRenderer->Clear();
+				lights.clear();
+				Prepare2DRendering(true);
+				return;
+			}
+
 			GLProfiler::Context pRoot(*profiler, "EndScene");
 
 			float dt = (float)(sceneDef.time - lastTime) / 1000.f;
