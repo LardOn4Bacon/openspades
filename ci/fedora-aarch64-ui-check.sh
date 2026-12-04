@@ -211,6 +211,84 @@ if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
 fi
 echo "Menu connect UI check passed."
 
+# Main screen, then a client whose map is delayed so the connect splash
+# draws for several frames. During those frames a second renderer is
+# finalized and an image binds a texture that was just deleted. The world
+# then loads, the client returns to the main screen, and that happens twice.
+home=/tmp/ui-joincycle
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-joincycle.txt
+set +e
+cd "$root"
+xvfb-run -a -s '-screen 0 1280x720x24' \
+	env XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_MAP_DELAY=32886 \
+	OPENSPADES_CONNECT_AFTER=127.0.0.1:32886 \
+	timeout -k 10 120 "$root/bin/openspades" >"$log" 2>&1
+code=$?
+set -e
+echo "=== join-cycle exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== join-cycle SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+count_log() {
+	{ grep -c -F -e "$1" "$log" "$msg" || true; } | awk -F: '{s+=$NF} END {print s+0}'
+}
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "join-cycle run died on a signal." >&2
+	exit 1
+fi
+if grep -F 'Unhandled exception' "$log" || { [ -f "$msg" ] && grep -F 'Unhandled exception' "$msg"; }; then
+	echo "join-cycle run hit an unhandled exception." >&2
+	exit 1
+fi
+if grep -F 'Error while running a game client' "$log" "$msg"; then
+	echo "join-cycle run failed inside the client." >&2
+	exit 1
+fi
+if [ "$(count_log 'Draw2DWithoutWorld frame 5')" -lt 2 ]; then
+	echo "join-cycle run did not draw five connect-splash frames twice." >&2
+	exit 1
+fi
+if [ "$(count_log 'Test finalize renderer during connect done')" -lt 2 ]; then
+	echo "join-cycle run did not finalize a renderer during connect twice." >&2
+	exit 1
+fi
+if [ "$(count_log 'Offline world ready')" -lt 2 ]; then
+	echo "join-cycle run did not reach a world twice." >&2
+	exit 1
+fi
+if [ "$(count_log 'Main screen after disconnect')" -lt 2 ]; then
+	echo "join-cycle run did not return to the main screen twice." >&2
+	exit 1
+fi
+if ! grep -F 'Join cycle test passed' "$log" "$msg"; then
+	echo "join-cycle run did not finish both cycles (exit $code)." >&2
+	exit 1
+fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg"; then
+	echo "join-cycle run produced a GL error or an incomplete framebuffer." >&2
+	exit 1
+fi
+echo "Join cycle UI check passed."
+
 # A connect is where the device GC crash happened: ConsoleScreen::AddLine
 # runs while the client still holds the renderer. Nothing is listening on
 # 32887. The client must log the connect and finish a GC cycle without a

@@ -31,6 +31,7 @@
 #include <ScriptBindings/ScriptFunction.h>
 #include <ScriptBindings/ScriptManager.h>
 
+#include <cstdio>
 #include <cstdlib>
 
 namespace spades {
@@ -330,7 +331,40 @@ namespace spades {
 					}
 				}
 				const char *autoHost = std::getenv("OPENSPADES_CONNECT_AFTER");
-				if (autoHost != nullptr && autoHost[0] != '\0') {
+				const char *mapDelay = std::getenv("OPENSPADES_MAP_DELAY");
+				bool delayMap = mapDelay != nullptr && mapDelay[0] != '\0' && mapDelay[0] != '0';
+				if (delayMap) {
+					// Connect, return to this screen, and do it again. The
+					// client holds the splash across a renderer finalize.
+					static int cyclesDone = 0;
+					static bool sawClient = false;
+					static int wait = 0;
+					static int tail = 0;
+					if (sawClient) {
+						sawClient = false;
+						cyclesDone++;
+						wait = 0;
+						SPLog("Main screen after disconnect");
+					}
+					if (cyclesDone >= 2) {
+						if (++tail >= 4) {
+							SPLog("Join cycle test passed");
+							std::fflush(nullptr);
+							std::_Exit(0);
+						}
+					} else if (++wait == 8) {
+						const char *host =
+						  (autoHost != nullptr && autoHost[0] != '\0') ? autoHost
+						                                                : "127.0.0.1:32886";
+						SPLog("Test connect from main screen cycle %d to %s", cyclesDone + 1,
+						      host);
+						std::string err = Connect(ServerAddress(host, ProtocolVersion::v075));
+						if (!err.empty())
+							SPLog("Test connect from main screen failed: %s", err.c_str());
+						else
+							sawClient = true;
+					}
+				} else if (autoHost != nullptr && autoHost[0] != '\0') {
 					static int connectFrames = 0;
 					static bool connected = false;
 					if (!connected && ++connectFrames >= 8) {

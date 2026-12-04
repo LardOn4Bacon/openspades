@@ -133,6 +133,9 @@ namespace spades {
 					break;
 				case SDL_MOUSEWHEEL: view.WheelEvent(-event.wheel.x, -event.wheel.y); break;
 				case SDL_KEYDOWN:
+					SPLog("SDL key down: %s scancode %d repeat %d",
+					      SDL_GetKeyName(event.key.keysym.sym), (int)event.key.keysym.scancode,
+					      event.key.repeat ? 1 : 0);
 					if (!event.key.repeat) {
 						if (event.key.keysym.sym == SDLK_RETURN &&
 						    event.key.keysym.mod & (KMOD_LALT | KMOD_RALT)) {
@@ -157,7 +160,11 @@ namespace spades {
 						view.KeyEvent(TranslateKey(event.key.keysym), true);
 					}
 					break;
-				case SDL_KEYUP: view.KeyEvent(TranslateKey(event.key.keysym), false); break;
+				case SDL_KEYUP:
+					SPLog("SDL key up: %s scancode %d", SDL_GetKeyName(event.key.keysym.sym),
+					      (int)event.key.keysym.scancode);
+					view.KeyEvent(TranslateKey(event.key.keysym), false);
+					break;
 				case SDL_TEXTINPUT: view.TextInputEvent(event.text.text); break;
 				case SDL_TEXTEDITING:
 					view.TextEditingEvent(event.edit.text, event.edit.start, event.edit.length);
@@ -177,8 +184,12 @@ namespace spades {
 				case SDL_CONTROLLERDEVICEREMOVED:
 				case SDL_CONTROLLERBUTTONDOWN:
 				case SDL_CONTROLLERBUTTONUP:
+				case SDL_JOYDEVICEADDED:
+				case SDL_JOYDEVICEREMOVED:
 				case SDL_JOYBUTTONDOWN:
 				case SDL_JOYBUTTONUP:
+				case SDL_JOYAXISMOTION:
+				case SDL_JOYHATMOTION:
 					gamepad.HandleEvent(event, view);
 					break;
 				default: break;

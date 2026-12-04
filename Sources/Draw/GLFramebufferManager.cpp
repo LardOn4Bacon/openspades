@@ -366,9 +366,18 @@ namespace spades {
 			if (renderFramebuffer) {
 				device.DeleteFramebuffer(renderFramebuffer);
 			}
-			if (renderColorTexture) {
+			// renderColorTexture is also buffers[0]. Deleting it here and again
+			// in the pool loop frees the name, lets the next GenTexture reuse
+			// it, then deletes the new texture. Delete it once, with the pool.
+			bool colorPooled = false;
+			for (const Buffer &buffer : buffers) {
+				if (buffer.texture == renderColorTexture)
+					colorPooled = true;
+			}
+			if (renderColorTexture && !colorPooled) {
 				device.DeleteTexture(renderColorTexture);
 			}
+			renderColorTexture = 0;
 			if (renderDepthTexture) {
 				device.DeleteTexture(renderDepthTexture);
 			}

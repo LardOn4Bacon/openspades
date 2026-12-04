@@ -28,6 +28,7 @@
 #include <Core/Debug.h>
 #include <Core/Exception.h>
 #include <Core/Settings.h>
+#include <Draw/GLImage.h>
 
 using namespace spades::draw;
 
@@ -856,6 +857,9 @@ namespace spades {
 
 		void SDLGLDevice::DeleteTexture(UInteger i) {
 			GLuint v = (GLuint)i;
+			// Drop the name from every live image before the driver can reuse it
+			// for a different target. Binding that name as 2D is INVALID_OPERATION.
+			GLImage::TextureDeleted(i);
 			CheckExistence(glDeleteTextures);
 			glDeleteTextures(1, &v);
 			CheckError();

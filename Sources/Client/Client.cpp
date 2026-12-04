@@ -24,7 +24,10 @@
 #include <cstdlib>
 #include <ctime>
 
+#include <enet/enet.h>
+
 #include "Client.h"
+#include <Draw/GLRenderer.h>
 #include "Fonts.h"
 #include <Core/FileManager.h>
 #include <Core/IStream.h>
@@ -76,6 +79,90 @@ SPADES_SETTING(cg_playerName);
 
 namespace spades {
 	namespace client {
+		namespace {
+			int MapDelayPort() {
+				const char *env = std::getenv("OPENSPADES_MAP_DELAY");
+				if (env == nullptr || env[0] == '\0' || env[0] == '0')
+					return 0;
+				int port = std::atoi(env);
+				if (port <= 0)
+					port = 32886;
+				return port;
+			}
+
+			// Accepts the client's ENet connection and sends no map. The client
+			// stays on the connect splash until it loads a world itself.
+			class MapDelayStub {
+				ENetHost *host = nullptr;
+
+			public:
+				void Ensure(int port) {
+					if (host || port <= 0)
+						return;
+					enet_initialize();
+					ENetAddress addr;
+					addr.host = ENET_HOST_ANY;
+					addr.port = static_cast<enet_uint16>(port);
+					host = enet_host_create(&addr, 4, 1, 0, 0);
+					if (!host) {
+						SPLog("Map delay stub failed to listen on %d", port);
+						return;
+					}
+					if (enet_host_compress_with_range_coder(host) < 0)
+						SPLog("Map delay stub range coder failed");
+					SPLog("Map delay stub listening on %d", port);
+				}
+				void Service() {
+					if (!host)
+						return;
+					ENetEvent ev;
+					while (enet_host_service(host, &ev, 0) > 0) {
+						if (ev.type == ENET_EVENT_TYPE_CONNECT)
+							SPLog("Map delay stub accepted a client");
+						else if (ev.type == ENET_EVENT_TYPE_RECEIVE)
+							enet_packet_destroy(ev.packet);
+					}
+				}
+			};
+
+			MapDelayStub &Stub() {
+				static MapDelayStub stub;
+				return stub;
+			}
+
+			void ServiceMapDelay() {
+				int port = MapDelayPort();
+				if (port <= 0)
+					return;
+				Stub().Ensure(port);
+				Stub().Service();
+			}
+
+			struct DelayState {
+				const Client *owner = nullptr;
+				int splash = 0;
+				bool finalized = false;
+				bool loaded = false;
+				int worldFrames = 0;
+			};
+
+			DelayState &Delay() {
+				static DelayState state;
+				return state;
+			}
+		} // namespace
+
+		void NoteMapDelaySplash(const Client *self) {
+			if (MapDelayPort() <= 0)
+				return;
+			DelayState &d = Delay();
+			if (d.owner != self) {
+				d = DelayState();
+				d.owner = self;
+			}
+			d.splash++;
+			SPLog("Draw2DWithoutWorld frame %d", d.splash);
+		}
 
 		Client::Client(Handle<IRenderer> r, Handle<IAudioDevice> audioDev,
 		               const ServerAddress &host, Handle<FontManager> fontManager)
@@ -118,6 +205,7 @@ namespace spades {
 		      nextMapShotIndex(0) {
 			SPADES_MARK_FUNCTION();
 			SPLog("Initializing...");
+			SPLog("Client renderer %p", static_cast<void *>(renderer.GetPointerOrNull()));
 
 			renderer->SetFogDistance(128.f);
 			renderer->SetFogColor(MakeVector3(.8f, 1.f, 1.f));
@@ -349,8 +437,17 @@ namespace spades {
 			               offlineWorld[0] != '0';
 			if (!offline) {
 				SPLog("Started connecting to '%s'", hostname.ToString(true).c_str());
+				ServiceMapDelay();
 				net = stmp::make_unique<NetClient>(this);
 				net->Connect(hostname);
+				// Pump the stub so the handshake completes before the splash
+				// frames. No map packet is sent; Draw2DWithoutWorld keeps running.
+				if (MapDelayPort() > 0) {
+					for (int i = 0; i < 30; i++) {
+						ServiceMapDelay();
+						net->DoEvents(2);
+					}
+				}
 			} else {
 				SPLog("Offline world requested; not opening a connection");
 			}
@@ -428,7 +525,12 @@ namespace spades {
 			// update network
 			if (net) {
 				try {
-					if (net->GetStatus() == NetClientStatusConnected)
+					if (MapDelayPort() > 0) {
+						for (int i = 0; i < 4; i++) {
+							ServiceMapDelay();
+							net->DoEvents(2);
+						}
+					} else if (net->GetStatus() == NetClientStatusConnected)
 						net->DoEvents(0);
 					else
 						net->DoEvents(10);
@@ -490,6 +592,29 @@ namespace spades {
 				                          sceneDef.viewAxis[1]);
 			} catch (const std::exception &ex) {
 				SPLog("Audio subsystem returned error (ignored):\n%s", ex.what());
+			}
+
+			if (MapDelayPort() > 0 && Delay().owner == this) {
+				DelayState &d = Delay();
+				if (d.splash >= 2 && !d.finalized) {
+					d.finalized = true;
+					auto *gl = dynamic_cast<draw::GLRenderer *>(renderer.GetPointerOrNull());
+					if (gl)
+						gl->RunPeerShutdownTest();
+					else
+						SPLog("Test finalize renderer during connect skipped");
+				}
+				if (d.splash >= 5 && !d.loaded && !world) {
+					d.loaded = true;
+					SPLog("Map delay elapsed; loading the world");
+					InstallOfflineWorld();
+				}
+				if (world) {
+					d.worldFrames++;
+					SPLog("Map delay world frame %d", d.worldFrames);
+					if (d.worldFrames >= 3)
+						readyToClose = true;
+				}
 			}
 
 			// render scene

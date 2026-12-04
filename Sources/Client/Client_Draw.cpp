@@ -849,8 +849,11 @@ namespace spades {
 				limbo->Draw();
 		}
 
+		void NoteMapDelaySplash(const Client *self);
+
 		void Client::Draw2DWithoutWorld() {
 			SPADES_MARK_FUNCTION();
+			NoteMapDelaySplash(this);
 			// no world; loading?
 			float scrWidth = renderer->ScreenWidth();
 			float scrHeight = renderer->ScreenHeight();

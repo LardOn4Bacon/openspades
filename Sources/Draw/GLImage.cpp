@@ -22,8 +22,16 @@
 #include <Core/Bitmap.h>
 #include <Core/Debug.h>
 
+#include <algorithm>
+#include <vector>
+
 namespace spades {
 	namespace draw {
+		static std::vector<GLImage *> &LiveImages() {
+			static std::vector<GLImage *> images;
+			return images;
+		}
+
 		GLImage::GLImage(IGLDevice::UInteger texObj, IGLDevice *dev, float w, float h,
 		                 bool autoDelete)
 		    : device(dev),
@@ -35,9 +43,12 @@ namespace spades {
 		      autoDelete(autoDelete) {
 			SPADES_MARK_FUNCTION();
 			valid = true;
+			LiveImages().push_back(this);
 		}
 		GLImage::~GLImage() {
 			SPADES_MARK_FUNCTION();
+			auto &images = LiveImages();
+			images.erase(std::remove(images.begin(), images.end(), this), images.end());
 			if (valid) {
 				Invalidate();
 			}
@@ -47,9 +58,38 @@ namespace spades {
 				SPRaise("Attempted to use an invalid image.");
 			}
 		}
+		void GLImage::TextureDeleted(IGLDevice::UInteger texture) {
+			if (texture == 0)
+				return;
+			// Copy: Invalidate is not called here, but a later delete can re-enter.
+			std::vector<GLImage *> images = LiveImages();
+			for (GLImage *img : images) {
+				if (img->tex != texture)
+					continue;
+				if (img->valid) {
+					static int logs = 0;
+					if (logs < 8) {
+						++logs;
+						SPLog("Image texture %u deleted while the image is still alive",
+						      (unsigned)texture);
+					}
+				}
+				img->valid = false;
+				img->tex = 0;
+				img->autoDelete = false;
+			}
+		}
 		void GLImage::Bind(IGLDevice::Enum target) {
 			SPADES_MARK_FUNCTION();
-			MakeSureValid();
+			if (!valid || tex == 0) {
+				static int logs = 0;
+				if (logs < 8) {
+					++logs;
+					SPLog("Skipping bind of an image whose texture is gone");
+				}
+				device->BindTexture(target, 0);
+				return;
+			}
 			device->BindTexture(target, tex);
 		}
 
@@ -84,11 +124,16 @@ namespace spades {
 		//		 destructor.
 		void GLImage::Invalidate() {
 			SPADES_MARK_FUNCTION();
-			MakeSureValid();
+			if (!valid)
+				return;
 			valid = false;
-
-			if (autoDelete)
-				device->DeleteTexture(tex);
+			IGLDevice::UInteger id = tex;
+			tex = 0;
+			bool del = autoDelete;
+			autoDelete = false;
+			// tex is already 0, so TextureDeleted will not see this image.
+			if (del && id != 0)
+				device->DeleteTexture(id);
 		}
 	} // namespace draw
 } // namespace spades

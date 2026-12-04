@@ -164,6 +164,10 @@ namespace spades {
 			void Init() override;
 			void Shutdown() override;
 
+			// CI: destroy a second renderer on this context, then bind an
+			// image whose texture was deleted. Must not raise a GL error.
+			void RunPeerShutdownTest();
+
 			Handle<client::IImage> RegisterImage(const char *filename) override;
 			Handle<client::IModel> RegisterModel(const char *filename) override;
 

@@ -52,6 +52,7 @@ DEFINE_SPADES_SETTING(cg_padLimbo, "DPadUp");
 DEFINE_SPADES_SETTING(cg_padScoreboard, "Back,DPadDown");
 DEFINE_SPADES_SETTING(cg_padMenu, "Start");
 DEFINE_SPADES_SETTING(cg_padToggleStats, "");
+DEFINE_SPADES_SETTING(cg_padMisc1, "");
 DEFINE_SPADES_SETTING(cg_gamepadSensitivity, "1.2");
 DEFINE_SPADES_SETTING(cg_gamepadDeadzone, "0.18");
 DEFINE_SPADES_SETTING(cg_gamepadAimExponent, "1.7");
@@ -119,18 +120,39 @@ namespace spades {
 		GamepadInput::~GamepadInput() {
 			for (SDL_GameController *pad : pads)
 				SDL_GameControllerClose(pad);
+			for (SDL_Joystick *joy : joysticks)
+				SDL_JoystickClose(joy);
 		}
 
 		void GamepadInput::OpenAll() {
 			SDL_GameControllerEventState(SDL_ENABLE);
+			SDL_JoystickEventState(SDL_ENABLE);
 			for (int i = 0; i < SDL_NumJoysticks(); ++i)
 				OpenIndex(i);
 		}
 
 		void GamepadInput::OpenIndex(int deviceIndex) {
+			SDL_JoystickID instance = SDL_JoystickGetDeviceInstanceID(deviceIndex);
+			for (SDL_GameController *pad : pads) {
+				SDL_Joystick *joy = SDL_GameControllerGetJoystick(pad);
+				if (joy && SDL_JoystickInstanceID(joy) == instance)
+					return;
+			}
+			for (SDL_Joystick *joy : joysticks) {
+				if (SDL_JoystickInstanceID(joy) == instance)
+					return;
+			}
 			if (!SDL_IsGameController(deviceIndex)) {
-				SPLog("Joystick %d is not a GameController: '%s'", deviceIndex,
-				      SDL_JoystickNameForIndex(deviceIndex));
+				SDL_Joystick *joy = SDL_JoystickOpen(deviceIndex);
+				if (!joy) {
+					SPLog("SDL_JoystickOpen(%d) failed: %s", deviceIndex, SDL_GetError());
+					return;
+				}
+				SPLog("Joystick opened (not a GameController): '%s' (instance %d, buttons %d, "
+				      "axes %d, hats %d)",
+				      SDL_JoystickName(joy), SDL_JoystickInstanceID(joy), SDL_JoystickNumButtons(joy),
+				      SDL_JoystickNumAxes(joy), SDL_JoystickNumHats(joy));
+				joysticks.push_back(joy);
 				return;
 			}
 			SDL_GameController *pad = SDL_GameControllerOpen(deviceIndex);
@@ -152,6 +174,17 @@ namespace spades {
 			pads.push_back(pad);
 			debugText = std::string("Controller: ") + SDL_GameControllerName(pad);
 			g_padDebugText = debugText;
+		}
+
+		void GamepadInput::CloseJoystick(Sint32 instanceId) {
+			for (auto it = joysticks.begin(); it != joysticks.end(); ++it) {
+				if (SDL_JoystickInstanceID(*it) == instanceId) {
+					SPLog("Joystick closed: '%s'", SDL_JoystickName(*it));
+					SDL_JoystickClose(*it);
+					joysticks.erase(it);
+					break;
+				}
+			}
 		}
 
 		void GamepadInput::CloseInstance(Sint32 instanceId) {
@@ -248,6 +281,7 @@ namespace spades {
 				view.KeyEvent("PadToolPrev", true);
 			if (SpecHasToken((std::string)cg_padMenu, token) && down)
 				view.KeyEvent("Escape", true);
+			fire(cg_padMisc1, cg_keyToggleStats);
 		}
 
 		void GamepadInput::SendNav(View &view, int x, int y) {
@@ -391,17 +425,43 @@ namespace spades {
 		}
 
 		void GamepadInput::HandleEvent(const SDL_Event &event, View &view) {
-			if (event.type == SDL_CONTROLLERDEVICEADDED) {
-				OpenIndex(event.cdevice.which);
+			if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_JOYDEVICEADDED) {
+				int index = event.type == SDL_CONTROLLERDEVICEADDED ? event.cdevice.which
+				                                                    : event.jdevice.which;
+				OpenIndex(index);
 				return;
 			}
 			if (event.type == SDL_CONTROLLERDEVICEREMOVED) {
 				CloseInstance(event.cdevice.which);
 				return;
 			}
+			if (event.type == SDL_JOYDEVICEREMOVED) {
+				CloseInstance(event.jdevice.which);
+				CloseJoystick(event.jdevice.which);
+				return;
+			}
+			if (event.type == SDL_JOYAXISMOTION || event.type == SDL_JOYHATMOTION) {
+				const char *name = nullptr;
+				SDL_JoystickID instance = event.type == SDL_JOYAXISMOTION ? event.jaxis.which
+				                                                          : event.jhat.which;
+				if (SDL_GameController *pad = SDL_GameControllerFromInstanceID(instance))
+					name = SDL_GameControllerName(pad);
+				else if (SDL_Joystick *joy = SDL_JoystickFromInstanceID(instance))
+					name = SDL_JoystickName(joy);
+				if (!name)
+					name = "(unknown)";
+				if (event.type == SDL_JOYAXISMOTION)
+					SPLog("Gamepad '%s' raw axis %d = %d (instance %d)", name, event.jaxis.axis,
+					      event.jaxis.value, event.jaxis.which);
+				else
+					SPLog("Gamepad '%s' raw hat %d = %d (instance %d)", name, event.jhat.hat,
+					      event.jhat.value, event.jhat.which);
+				return;
+			}
 			if (event.type == SDL_JOYBUTTONDOWN || event.type == SDL_JOYBUTTONUP) {
 				bool down = event.type == SDL_JOYBUTTONDOWN;
 				SDL_GameController *pad = SDL_GameControllerFromInstanceID(event.jbutton.which);
+				bool mapped = false;
 				if (pad) {
 					int maxButton = SDL_CONTROLLER_BUTTON_MAX;
 					for (int i = 0; i < maxButton; ++i) {
@@ -409,7 +469,7 @@ namespace spades {
 						  pad, (SDL_GameControllerButton)i);
 						if (bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON &&
 						    bind.value.button == event.jbutton.button)
-							return;
+							mapped = true;
 					}
 				}
 				std::string token = "Joy" + std::to_string(event.jbutton.button);
@@ -420,8 +480,11 @@ namespace spades {
 					name = SDL_JoystickName(joy);
 				if (!name)
 					name = "(unknown)";
-				SPLog("Gamepad '%s' raw joy button %d %s (not in the GameController mapping)", name,
-				      event.jbutton.button, down ? "down" : "up");
+				SPLog("Gamepad '%s' raw joy button %d %s%s", name, event.jbutton.button,
+				      down ? "down" : "up",
+				      mapped ? "" : " (not in the GameController mapping)");
+				if (mapped)
+					return;
 				debugText = std::string("Controller: ") + name + "\nLast raw joy button: " + token +
 				            " " + (down ? "down" : "up");
 				g_padDebugText = debugText;

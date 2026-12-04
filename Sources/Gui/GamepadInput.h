@@ -34,6 +34,7 @@ namespace spades {
 		// separate config map added on top of this.
 		class GamepadInput {
 			std::vector<SDL_GameController *> pads;
+			std::vector<SDL_Joystick *> joysticks;
 			int navX = 0;
 			int navY = 0;
 			float navRepeat = 0.f;
@@ -46,6 +47,7 @@ namespace spades {
 
 			void OpenIndex(int deviceIndex);
 			void CloseInstance(Sint32 instanceId);
+			void CloseJoystick(Sint32 instanceId);
 			SDL_GameController *Active() const;
 			void SendNav(View &view, int x, int y);
 			void PollMenu(View &view, float dt);
