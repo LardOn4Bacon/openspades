@@ -129,7 +129,7 @@ namespace spades {
 
 		GLRenderer::~GLRenderer() {
 			SPADES_MARK_FUNCTION();
-
+			SPLog("GLRenderer destructor %p refcount %d", static_cast<void *>(this), GetRefCount());
 			Shutdown();
 		}
 
@@ -267,6 +267,15 @@ namespace spades {
 			// FIXME: remove itself from map's listener
 			if (!resourcesAlive)
 				return;
+			// Deletes must run on the context that allocated the names. The
+			// startup window's renderer can be released after the main screen
+			// has made a different context current; without this switch those
+			// deletes hit the menu's textures and fonts.
+			struct ContextGuard {
+				IGLDevice &device;
+				explicit ContextGuard(IGLDevice &device) : device(device) { device.BeginContext(); }
+				~ContextGuard() { device.EndContext(); }
+			} contextGuard(*device);
 			// Draw a queued image while its texture still exists. The color
 			// buffer wrapper is autoDelete=false; deleting the framebuffer
 			// first leaves that image holding a dead name.
@@ -275,7 +284,7 @@ namespace spades {
 			resourcesAlive = false;
 			GLProgram::InvalidateCachedState();
 
-			SPLog("GLRender finalizing %p", static_cast<void *>(this));
+			SPLog("GLRender finalizing %p refcount %d", static_cast<void *>(this), GetRefCount());
 			lastColorBufferTexture = 0;
 			SetGameMap(nullptr);
 			temporalAAFilter.reset();
@@ -317,52 +326,6 @@ namespace spades {
 			fbManager.reset();
 			profiler.reset();
 			SPLog("GLRenderer finalized %p", static_cast<void *>(this));
-		}
-
-		void GLRenderer::RunPeerShutdownTest() {
-			SPADES_MARK_FUNCTION();
-			SPLog("Test finalize renderer during connect live %p", static_cast<void *>(this));
-
-			// A second renderer on this context. Its destructor is the
-			// "GLRenderer finalized" the device logs while the client is
-			// still drawing the connect splash.
-			{
-				Handle<GLRenderer> extra =
-				  Handle<GLRenderer>::New(Handle<IGLDevice>(GetGLDevice()));
-				extra->Init();
-				client::SceneDefinition def;
-				def.viewportLeft = 0;
-				def.viewportTop = 0;
-				def.viewportWidth = static_cast<int>(ScreenWidth());
-				def.viewportHeight = static_cast<int>(ScreenHeight());
-				def.fovX = 1.2f;
-				def.fovY = 0.8f;
-				def.viewOrigin = MakeVector3(256.f, 256.f, 30.f);
-				def.viewAxis[0] = MakeVector3(1.f, 0.f, 0.f);
-				def.viewAxis[1] = MakeVector3(0.f, 0.f, 1.f);
-				def.viewAxis[2] = MakeVector3(0.f, -1.f, 0.f);
-				def.zNear = 0.05f;
-				def.zFar = 130.f;
-				def.skipWorld = true;
-				extra->StartScene(def);
-				extra->EndScene();
-				extra->FrameDone();
-				extra->Flip();
-			}
-
-			// An image that does not own its texture. Deleting the texture
-			// (framebuffer teardown does this) must drop the image before the
-			// name can be bound again.
-			IGLDevice::UInteger tex = device->GenTexture();
-			unsigned char pixels[4 * 4 * 4] = {};
-			device->BindTexture(IGLDevice::Texture2D, tex);
-			device->TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::RGBA8, 4, 4, 0, IGLDevice::RGBA,
-			                   IGLDevice::UnsignedByte, pixels);
-			Handle<GLImage> held =
-			  Handle<GLImage>::New(tex, device.GetPointerOrNull(), 4.f, 4.f, false);
-			device->DeleteTexture(tex);
-			held->Bind(IGLDevice::Texture2D);
-			SPLog("Test finalize renderer during connect done");
 		}
 
 		Handle<client::IImage> GLRenderer::RegisterImage(const char *filename) {

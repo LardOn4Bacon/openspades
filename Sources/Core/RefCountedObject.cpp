@@ -35,6 +35,12 @@ namespace spades {
 #endif
 		int cnt = refCount.fetch_sub(1);
 		if (cnt == 1) {
+			if (!AllowDestroy()) {
+				refCount.fetch_add(1);
+				SPLog("Release of %p hit zero while it is still in use; keeping it",
+				      static_cast<void *>(this));
+				return;
+			}
 #if DEBUG_REFCOUNTED_OBJECT_LAST_RELEASE
 
 #else

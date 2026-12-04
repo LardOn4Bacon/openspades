@@ -20,7 +20,9 @@
 
 #include "MainScreen.h"
 #include "MainScreenHelper.h"
+#include "SDLGLDevice.h"
 #include <Client/Client.h>
+#include <Imports/SDL.h>
 #include <Client/Fonts.h>
 #include <Client/SceneDefinition.h>
 #include <Draw/GLRenderer.h>
@@ -63,6 +65,39 @@ namespace spades {
 		MainScreen::~MainScreen() {
 			SPADES_MARK_FUNCTION();
 			helper->MainScreenDestroyed();
+		}
+
+		// The startup window's GLRenderer can be destroyed after the main
+		// screen has switched contexts. This builds that situation once the
+		// title map and fonts exist: a second context allocates the same
+		// texture numbers, then is destroyed while the menu context is current.
+		static void DropForeignContextRenderer(draw::GLRenderer &live) {
+			SDL_Window *foreign = SDL_CreateWindow(
+			  "openspades-foreign-context", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 64,
+			  64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+			if (!foreign)
+				SPRaise("Foreign context window failed: %s", SDL_GetError());
+			auto dev = Handle<SDLGLDevice>::New(foreign);
+			{
+				auto extra = Handle<draw::GLRenderer>::New(Handle<draw::IGLDevice>(*dev));
+				extra->Init();
+				SPLog("Foreign context renderer %p (live %p)",
+				      static_cast<void *>(extra.GetPointerOrNull()), static_cast<void *>(&live));
+				auto *liveDev = dynamic_cast<SDLGLDevice *>(&live.GetGLDevice());
+				if (!liveDev)
+					SPRaise("Live renderer has no SDL GL device");
+				liveDev->BeginContext();
+				extra.Set(nullptr);
+				liveDev->EndContext();
+			}
+			dev.Set(nullptr);
+			SDL_DestroyWindow(foreign);
+			auto *liveDev = dynamic_cast<SDLGLDevice *>(&live.GetGLDevice());
+			if (liveDev) {
+				liveDev->BeginContext();
+				liveDev->EndContext();
+			}
+			SPLog("Foreign context renderer dropped");
 		}
 
 		// Restores renderer's state (game map, fog color)
@@ -335,7 +370,17 @@ namespace spades {
 				bool delayMap = mapDelay != nullptr && mapDelay[0] != '\0' && mapDelay[0] != '0';
 				if (delayMap) {
 					// Connect, return to this screen, and do it again. The
-					// client holds the splash across a renderer finalize.
+					// title map is already loaded. Drop a second GL context
+					// first so a stale renderer cannot delete this screen's
+					// textures, then draw the connect splash and come back.
+					static bool droppedForeign = false;
+					if (!droppedForeign) {
+						droppedForeign = true;
+						auto *live = dynamic_cast<draw::GLRenderer *>(&*renderer);
+						if (!live)
+							SPRaise("Map-delay test requires the GL renderer");
+						DropForeignContextRenderer(*live);
+					}
 					static int cyclesDone = 0;
 					static bool sawClient = false;
 					static int wait = 0;

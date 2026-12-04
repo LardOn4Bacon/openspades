@@ -6,6 +6,22 @@
 # SquareFontBig.png exists. It is not copied into the uploaded archive.
 set -euo pipefail
 
+forbid_stale_images() {
+	local log=$1 msg=$2 name=$3
+	if grep -F 'deleted while the image is still alive' "$log" "$msg"; then
+		echo "$name deleted a texture that a live image still held." >&2
+		exit 1
+	fi
+	if grep -F 'Skipping bind' "$log" "$msg"; then
+		echo "$name skipped a bind because a texture was already gone." >&2
+		exit 1
+	fi
+	if grep -F 'Attempted to use an invalid image' "$log" "$msg"; then
+		echo "$name drew an image whose texture was deleted." >&2
+		exit 1
+	fi
+}
+
 if [ "$(uname -m)" != "aarch64" ]; then
 	echo "This script must run on aarch64 (got $(uname -m))." >&2
 	exit 1
@@ -116,6 +132,7 @@ run_ui() {
 		echo "$name run left the frame loop (exit $code)." >&2
 		exit 1
 	fi
+	forbid_stale_images "$log" "$msg" "$name"
 	echo "$name renderer stayed in the frame loop."
 }
 
@@ -209,6 +226,7 @@ if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
 	echo "menu-connect run did not record SDL text input as inactive." >&2
 	exit 1
 fi
+forbid_stale_images "$log" "$msg" "menu-connect"
 echo "Menu connect UI check passed."
 
 # Main screen, then a client whose map is delayed so the connect splash
@@ -263,8 +281,8 @@ if [ "$(count_log 'Draw2DWithoutWorld frame 5')" -lt 2 ]; then
 	echo "join-cycle run did not draw five connect-splash frames twice." >&2
 	exit 1
 fi
-if [ "$(count_log 'Test finalize renderer during connect done')" -lt 2 ]; then
-	echo "join-cycle run did not finalize a renderer during connect twice." >&2
+if [ "$(count_log 'Foreign context renderer dropped')" -lt 1 ]; then
+	echo "join-cycle run did not drop a foreign GL context." >&2
 	exit 1
 fi
 if [ "$(count_log 'Offline world ready')" -lt 2 ]; then
@@ -287,6 +305,7 @@ if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log"
 	echo "join-cycle run produced a GL error or an incomplete framebuffer." >&2
 	exit 1
 fi
+forbid_stale_images "$log" "$msg" "join-cycle"
 echo "Join cycle UI check passed."
 
 # A connect is where the device GC crash happened: ConsoleScreen::AddLine
@@ -366,6 +385,7 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
 	echo "connect run failed (exit $code)." >&2
 	exit 1
 fi
+forbid_stale_images "$log" "$msg" "connect"
 echo "Connect UI check passed."
 
 # A real client world: one player, the map, models, the HUD, the limbo menu,
@@ -435,6 +455,7 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 137 ] && [ "$code" -ne 0 ]; then
 	echo "world run failed (exit $code)." >&2
 	exit 1
 fi
+forbid_stale_images "$log" "$msg" "world"
 echo "In-game world UI check passed."
 
 # Headless Weston gives SDL a real Wayland socket and an EGL context, so
@@ -541,4 +562,5 @@ if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
 	echo "Wayland run did not record SDL text input as inactive." >&2
 	exit 1
 fi
+forbid_stale_images "$log" "$msg" "wayland"
 echo "Wayland UI check passed."

@@ -31,6 +31,7 @@
 #include <Gui/SDLRunner.h>
 #include <ScriptBindings/Config.h>
 #include <ScriptBindings/ScriptFunction.h>
+#include <ScriptBindings/ScriptManager.h>
 
 SPADES_SETTING(r_videoWidth);
 SPADES_SETTING(r_videoHeight);
@@ -329,8 +330,15 @@ namespace spades {
 				startFlag = runner.RunAndGetStartFlag();
 			}
 
-			if (startFlag)
+			if (startFlag) {
+				// Collect the startup UI now, while its GL context is still the
+				// current one. A later collection deletes that renderer's
+				// textures into the main screen's context.
+				asIScriptEngine *engine = ScriptManager::GetInstance()->GetEngine();
+				engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE | asGC_DESTROY_GARBAGE);
+				SPLog("Startup screen GC finished");
 				spades::StartMainScreen();
+			}
 		}
 	} // namespace gui
 } // namespace spades

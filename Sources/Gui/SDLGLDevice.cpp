@@ -277,6 +277,34 @@ namespace spades {
 
 		SDLGLDevice::~SDLGLDevice() { SDL_GL_DeleteContext(context); }
 
+		void SDLGLDevice::BeginContext() {
+			if (contextDepth == 0) {
+				SDL_GLContext current = SDL_GL_GetCurrentContext();
+				if (current != context) {
+					savedWindow = SDL_GL_GetCurrentWindow();
+					savedContext = current;
+					if (SDL_GL_MakeCurrent(window, context) != 0) {
+						SPLog("SDL_GL_MakeCurrent failed: %s", SDL_GetError());
+						savedContext = nullptr;
+					}
+				} else {
+					savedContext = nullptr;
+				}
+			}
+			contextDepth++;
+		}
+
+		void SDLGLDevice::EndContext() {
+			if (contextDepth <= 0)
+				return;
+			contextDepth--;
+			if (contextDepth == 0 && savedContext != nullptr) {
+				SDL_GL_MakeCurrent(savedWindow, savedContext);
+				savedContext = nullptr;
+				savedWindow = nullptr;
+			}
+		}
+
 		void SDLGLDevice::DepthRange(Float near, Float far) {
 			CheckExistence(glDepthRange);
 			glDepthRange(near, far);
@@ -857,12 +885,14 @@ namespace spades {
 
 		void SDLGLDevice::DeleteTexture(UInteger i) {
 			GLuint v = (GLuint)i;
-			// Drop the name from every live image before the driver can reuse it
-			// for a different target. Binding that name as 2D is INVALID_OPERATION.
-			GLImage::TextureDeleted(i);
+			BeginContext();
+			// Only images created on this context. The same number on another
+			// context is a different texture.
+			GLImage::TextureDeleted(this, i);
 			CheckExistence(glDeleteTextures);
 			glDeleteTextures(1, &v);
 			CheckError();
+			EndContext();
 		}
 
 		GLenum SDLGLDevice::parseTextureTarget(Enum v) {

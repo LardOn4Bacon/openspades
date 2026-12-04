@@ -58,13 +58,15 @@ namespace spades {
 				SPRaise("Attempted to use an invalid image.");
 			}
 		}
-		void GLImage::TextureDeleted(IGLDevice::UInteger texture) {
-			if (texture == 0)
+		void GLImage::TextureDeleted(IGLDevice *dev, IGLDevice::UInteger texture) {
+			if (texture == 0 || dev == nullptr)
 				return;
 			// Copy: Invalidate is not called here, but a later delete can re-enter.
+			// Texture ids are per GL context. An image on another device can
+			// legally use the same number.
 			std::vector<GLImage *> images = LiveImages();
 			for (GLImage *img : images) {
-				if (img->tex != texture)
+				if (img->device != dev || img->tex != texture)
 					continue;
 				if (img->valid) {
 					static int logs = 0;

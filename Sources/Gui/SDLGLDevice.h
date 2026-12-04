@@ -32,6 +32,9 @@ namespace spades {
 		class SDLGLDevice : public draw::IGLDevice {
 			SDL_Window *window;
 			SDL_GLContext context;
+			int contextDepth = 0;
+			SDL_Window *savedWindow = nullptr;
+			SDL_GLContext savedContext = nullptr;
 			int w, h;
 			unsigned defaultVao = 0;
 			// Core profile rejects client-memory vertex arrays. Calls that pass
@@ -55,6 +58,8 @@ namespace spades {
 
 		public:
 			SDLGLDevice(SDL_Window *);
+			void BeginContext() override;
+			void EndContext() override;
 
 			void DepthRange(Float near, Float far) override;
 			void Viewport(Integer x, Integer y, Sizei width, Sizei height) override;

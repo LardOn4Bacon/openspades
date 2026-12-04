@@ -589,6 +589,9 @@ namespace spades {
 					Handle<Disposable> windowReference;
 
 					std::tie(renderer, windowReference) = CreateRenderer(window);
+					draw::GLRenderer *pinned = dynamic_cast<draw::GLRenderer *>(renderer.GetPointerOrNull());
+					if (pinned)
+						pinned->PinView();
 
 					Handle<client::IAudioDevice> audio(CreateAudioDevice(), false);
 
@@ -602,6 +605,8 @@ namespace spades {
 #endif
 
 					RunClientLoop(renderer.GetPointerOrNull(), audio.GetPointerOrNull());
+					if (pinned)
+						pinned->UnpinView();
 
 					// `SDL_Window` and its associated resources will be inaccessible
 					// past this point. Some referencing objects might be still alive due to

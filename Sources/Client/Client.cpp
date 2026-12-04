@@ -596,14 +596,6 @@ namespace spades {
 
 			if (MapDelayPort() > 0 && Delay().owner == this) {
 				DelayState &d = Delay();
-				if (d.splash >= 2 && !d.finalized) {
-					d.finalized = true;
-					auto *gl = dynamic_cast<draw::GLRenderer *>(renderer.GetPointerOrNull());
-					if (gl)
-						gl->RunPeerShutdownTest();
-					else
-						SPLog("Test finalize renderer during connect skipped");
-				}
 				if (d.splash >= 5 && !d.loaded && !world) {
 					d.loaded = true;
 					SPLog("Map delay elapsed; loading the world");

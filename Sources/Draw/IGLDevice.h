@@ -415,6 +415,11 @@ namespace spades {
 			virtual Integer ScreenHeight() = 0;
 
 			virtual void Swap() = 0;
+
+			// GL names are per context. A renderer torn down while another
+			// context is current must bind its own context before deleting.
+			virtual void BeginContext() {}
+			virtual void EndContext() {}
 		};
 	} // namespace draw
 } // namespace spades
