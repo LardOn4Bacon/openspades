@@ -275,7 +275,13 @@ namespace spades {
 				;
 		}
 
-		SDLGLDevice::~SDLGLDevice() { SDL_GL_DeleteContext(context); }
+		SDLGLDevice::~SDLGLDevice() {
+			if (context != nullptr)
+				SDL_GL_DeleteContext(context);
+			context = nullptr;
+			// The window is destroyed by SDL_Quit, and only after this device
+			// is gone. Destroying it here as well frees it twice.
+		}
 
 		bool SDLGLDevice::BeginContext() {
 			if (window == nullptr || context == nullptr) {

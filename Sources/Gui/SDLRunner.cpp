@@ -585,6 +585,7 @@ namespace spades {
 				SDL_ShowCursor(0);
 				m_active = true;
 
+				bool rendererKeepsWindow = false;
 				{
 					Handle<client::IRenderer> renderer;
 					Handle<Disposable> windowReference;
@@ -620,6 +621,15 @@ namespace spades {
 					engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE |
 					                       asGC_DESTROY_GARBAGE);
 					SPLog("Collected script objects before window teardown");
+					if (pinned != nullptr && pinned->GetRefCount() > 1) {
+						SPLog("Renderer %p refcount %d outlives this frame loop; keeping its window",
+						      static_cast<void *>(pinned), pinned->GetRefCount());
+						rendererKeepsWindow = true;
+					}
+				}
+				if (rendererKeepsWindow) {
+					SPLog("Not calling SDL_Quit; a renderer still holds its window");
+					return;
 				}
 			} catch (...) {
 				SDL_Quit();
