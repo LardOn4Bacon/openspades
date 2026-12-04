@@ -390,6 +390,9 @@ namespace spades {
             }
 
             private void SetPadFocus(UIElement @element) {
+                // A controller move hides the pointer even if a mouse event
+                // arrived earlier in the frame.
+                HidePointer();
                 if (padFocus !is null)
                     padFocus.OnGamepadFocus(false);
                 @padFocus = element;

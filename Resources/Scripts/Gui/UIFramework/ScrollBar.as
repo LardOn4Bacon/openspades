@@ -152,6 +152,7 @@ namespace spades {
             ScrollBarFill(ScrollBarBase @scrollBar, bool up) {
                 super(scrollBar.Manager);
                 @this.scrollBar = scrollBar;
+                GamepadFocusable = false;
                 IsMouseInteractive = true;
                 Repeat = true;
                 this.up = up;
@@ -178,6 +179,7 @@ namespace spades {
             ScrollBarButton(ScrollBar @scrollBar, bool up) {
                 super(scrollBar.Manager);
                 @this.scrollBar = scrollBar;
+                GamepadFocusable = false;
                 IsMouseInteractive = true;
                 Repeat = true;
                 this.up = up;
