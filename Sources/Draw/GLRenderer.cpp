@@ -167,6 +167,25 @@ namespace spades {
 			}
 
 			SPLog("GLRenderer initializing for 3D rendering");
+
+			// Shutdown deletes these. A later Init (renderer recreate) has to
+			// build them again before any program or image is registered.
+			if (programManager == NULL)
+				programManager = new GLProgramManager(*device, shadowMapRenderer.get(), settings);
+			if (imageManager == NULL)
+				imageManager = new GLImageManager(*device);
+			if (imageRenderer == NULL)
+				imageRenderer = new GLImageRenderer(*this);
+			if (!profiler)
+				profiler.reset(new GLProfiler(*this));
+			if (!fbManager) {
+				fbManager.reset(
+				  new GLFramebufferManager(*device, settings, renderWidth, renderHeight));
+			}
+			device->BlendFunc(IGLDevice::One, IGLDevice::OneMinusSrcAlpha, IGLDevice::Zero,
+			                  IGLDevice::One);
+			device->Enable(IGLDevice::Blend, true);
+
 			try {
 				shadowMapRenderer = GLShadowMapShader::CreateShadowMapRenderer(*this);
 			} catch (const std::exception &ex) {
