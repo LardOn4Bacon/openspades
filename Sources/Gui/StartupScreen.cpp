@@ -342,8 +342,12 @@ namespace spades {
 				startFlag = runner.RunAndGetStartFlag();
 			}
 
-			if (startFlag)
+			// Main.cpp logs this only when the startup window is skipped.
+			// The device launch comes through here.
+			if (startFlag) {
+				SPLog("Starting main screen");
 				spades::StartMainScreen();
+			}
 		}
 	} // namespace gui
 } // namespace spades
