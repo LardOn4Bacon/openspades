@@ -32,6 +32,7 @@ namespace spades {
         spades::ui::UIManager @manager;
 
         MainScreenMainMenu @mainMenu;
+        HandheldTourState @tour;
 
         bool shouldExit = false;
 
@@ -174,7 +175,7 @@ namespace spades {
             renderer.FrameDone();
             spades::ConsumeUiShot(renderer);
             if (spades::UiTourMode() == "menu")
-                HandheldTourMainLate();
+                HandheldTourMainLate(this);
             renderer.Flip();
         }
 

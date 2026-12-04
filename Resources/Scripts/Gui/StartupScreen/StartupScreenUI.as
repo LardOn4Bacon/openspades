@@ -31,6 +31,7 @@ namespace spades {
         spades::ui::UIManager @manager;
 
         StartupScreenMainMenu @mainMenu;
+        HandheldTourState @tour;
 
         bool shouldExit = false;
         bool isPrereleaseVersion;
@@ -125,7 +126,7 @@ namespace spades {
             renderer.FrameDone();
             spades::ConsumeUiShot(renderer);
             if (spades::UiTourMode() == "startup")
-                HandheldTourStartupLate();
+                HandheldTourStartupLate(this);
             renderer.Flip();
         }
 

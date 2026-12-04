@@ -45,23 +45,20 @@ namespace spades {
         }
     }
 
-    HandheldTourState @g_mainTour;
-    HandheldTourState @g_startupTour;
-
-    HandheldTourState @MainTour() {
-        if (g_mainTour is null)
-            @g_mainTour = HandheldTourState();
-        return g_mainTour;
+    HandheldTourState @TourOfMain(MainScreenUI @ui) {
+        if (ui.tour is null)
+            @ui.tour = HandheldTourState();
+        return ui.tour;
     }
 
-    HandheldTourState @StartupTour() {
-        if (g_startupTour is null)
-            @g_startupTour = HandheldTourState();
-        return g_startupTour;
+    HandheldTourState @TourOfStartup(StartupScreenUI @ui) {
+        if (ui.tour is null)
+            @ui.tour = HandheldTourState();
+        return ui.tour;
     }
 
     void HandheldTourMainBegin(MainScreenUI @ui) {
-        HandheldTourState @tour = MainTour();
+        HandheldTourState @tour = TourOfMain(ui);
         if (tour.phase == 0)
             ui.mainMenu.TourFocusConnect();
         else if (tour.phase == 1)
@@ -72,8 +69,8 @@ namespace spades {
             ui.mainMenu.TourSetupController();
     }
 
-    void HandheldTourMainEnd(MainScreenUI @) {
-        HandheldTourState @tour = MainTour();
+    void HandheldTourMainEnd(MainScreenUI @ui) {
+        HandheldTourState @tour = TourOfMain(ui);
         if (tour.phase == 0)
             tour.Advance("main-menu");
         else if (tour.phase == 1)
@@ -85,21 +82,21 @@ namespace spades {
         tour.FinishAfter(3);
     }
 
-    void HandheldTourMainLate() {
-        if (MainTour().exitRequested)
+    void HandheldTourMainLate(MainScreenUI @ui) {
+        if (TourOfMain(ui).exitRequested)
             UiTourComplete();
     }
 
     void HandheldTourStartupBegin(StartupScreenUI @ui) {
-        HandheldTourState @tour = StartupTour();
+        HandheldTourState @tour = TourOfStartup(ui);
         if (tour.phase == 0)
             ui.mainMenu.TourFocusGraphics();
         else if (tour.phase == 1)
             ui.mainMenu.TourFocusAudio();
     }
 
-    void HandheldTourStartupEnd(StartupScreenUI @) {
-        HandheldTourState @tour = StartupTour();
+    void HandheldTourStartupEnd(StartupScreenUI @ui) {
+        HandheldTourState @tour = TourOfStartup(ui);
         if (tour.phase == 0)
             tour.Advance("startup-graphics");
         else if (tour.phase == 1)
@@ -107,8 +104,8 @@ namespace spades {
         tour.FinishAfter(1);
     }
 
-    void HandheldTourStartupLate() {
-        if (StartupTour().exitRequested)
+    void HandheldTourStartupLate(StartupScreenUI @ui) {
+        if (TourOfStartup(ui).exitRequested)
             UiTourComplete();
     }
 
