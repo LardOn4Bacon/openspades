@@ -111,7 +111,118 @@ struct Font {
 };
 
 int Font::live = 0;
+
+// Native ref type whose GC behaviours are virtual, including GetRefCount.
+// A script class holds it. Several full GC cycles must leave it alive with
+// the script's reference still counted. This is the path that destroyed the
+// renderer's last reference on the device.
+struct Side {
+	virtual int SideId() { return 1; }
+	virtual ~Side() {}
+};
+struct GcNative : Side {
+	static int live;
+	static GcNative *pinned;
+	int refs;
+	bool flag;
+	GcNative *other;
+
+	GcNative() : refs(1), flag(false), other(nullptr) { ++live; }
+	~GcNative() override {
+		--live;
+		if (pinned == this)
+			pinned = nullptr;
+	}
+	virtual void AddRef() {
+		flag = false;
+		++refs;
+	}
+	virtual void Release() {
+		flag = false;
+		if (--refs == 0)
+			delete this;
+	}
+	virtual int GetRefCount() { return refs; }
+	virtual void SetFlag() { flag = true; }
+	virtual bool GetFlag() { return flag; }
+	virtual void EnumRefs(asIScriptEngine *engine) {
+		if (other)
+			engine->GCEnumCallback(other);
+	}
+	virtual void ReleaseRefs(asIScriptEngine *) {
+		GcNative *held = other;
+		other = nullptr;
+		if (held)
+			held->Release();
+	}
+	void SetOther(GcNative *node) {
+		if (node)
+			node->AddRef();
+		GcNative *old = other;
+		other = node;
+		if (old)
+			old->Release();
+	}
+};
+
+int GcNative::live = 0;
+GcNative *GcNative::pinned = nullptr;
+
+// Matches GLRenderer: non-virtual AddRef/Release on a type with a vtable
+// and a second base. The script stores a handle. GC must not drop it.
+struct MapListen {
+	virtual void OnMap() {}
+	virtual ~MapListen() {}
+};
+struct Device : MapListen {
+	static int destroyed;
+	static Device *kept;
+	int refs;
+	Device() : refs(1) {}
+	~Device() override {
+		++destroyed;
+		if (kept == this)
+			kept = nullptr;
+	}
+	void AddRef() { ++refs; }
+	void Release() {
+		if (--refs == 0)
+			delete this;
+	}
+	int GetRefCount() { return refs; }
+};
+
+int Device::destroyed = 0;
+Device *Device::kept = nullptr;
+
 asIScriptEngine *g_engine = nullptr;
+
+GcNative *GcNativeFactory() {
+	GcNative *node = new GcNative();
+	asITypeInfo *type = g_engine->GetTypeInfoByName("GcNative");
+	if (type)
+		g_engine->NotifyGarbageCollectorOfNewObject(node, type);
+	return node;
+}
+
+GcNative *PinNative() {
+	GcNative *node = GcNativeFactory();
+	node->AddRef();
+	GcNative::pinned = node;
+	return node;
+}
+
+int PinnedRefs() { return GcNative::pinned ? GcNative::pinned->refs : -1; }
+int PinnedLive() { return GcNative::live; }
+
+Device *DeviceFactory() {
+	Device *device = new Device();
+	Device::kept = device;
+	return device;
+}
+
+int DeviceRefs() { return Device::kept ? Device::kept->refs : -1; }
+int DeviceDestroyed() { return Device::destroyed; }
 
 Font *FontFactory() { return new Font(); }
 
@@ -163,6 +274,39 @@ int RunScript(asIScriptEngine *engine) {
                 return 21;
             if (MakeCycle() != 3)
                 return 22;
+
+            // Virtual GetRefCount/AddRef/Release on a native GC object that a
+            // script class still holds. Full cycles must not collect it, and
+            // the script handle plus the C++ pin must both be visible.
+            GcNative@ pinned = PinNative();
+            Bag@ bag = Bag();
+            @bag.item = pinned;
+            int before = PinnedRefs();
+            if (before < 2)
+                return 30;
+            ForceGC();
+            ForceGC();
+            if (pinned is null || bag.item is null)
+                return 31;
+            if (pinned.GetRefCount() != PinnedRefs())
+                return 32;
+            if (PinnedRefs() < before)
+                return 33;
+            if (PinnedLive() < 1)
+                return 34;
+
+            // Non-virtual AddRef, second base, not a GC type. Same shape as
+            // the renderer. The script handle must keep it alive.
+            Device@ device = Device();
+            @bag.device = device;
+            int deviceBefore = DeviceRefs();
+            if (deviceBefore < 2)
+                return 40;
+            ForceGC();
+            if (bag.device is null)
+                return 41;
+            if (DeviceRefs() < deviceBefore || DeviceDestroyed() != 0)
+                return 42;
             return 0;
         }
         Font@ g_kept;
@@ -174,6 +318,10 @@ int RunScript(asIScriptEngine *engine) {
             @x.next = y;
             @y.next = x;
             return FontLive();
+        }
+        class Bag {
+            GcNative@ item;
+            Device@ device;
         }
         class Holder {
             Font@ font;
@@ -218,6 +366,16 @@ int RunScript(asIScriptEngine *engine) {
 	if (Font::live != 1) {
 		std::fprintf(stderr, "fonts still live after GC: %d\n", Font::live);
 		Fail("GC collected a live font or kept a dead cycle");
+	}
+	if (GcNative::pinned) {
+		GcNative *node = GcNative::pinned;
+		GcNative::pinned = nullptr;
+		node->Release();
+	}
+	if (Device::kept) {
+		Device *device = Device::kept;
+		Device::kept = nullptr;
+		device->Release();
 	}
 	if (codeResult != 0) {
 		std::fprintf(stderr, "Main returned %d\n", codeResult);
@@ -307,6 +465,40 @@ int main() {
 	                                    asCALL_THISCALL);
 	r |= engine->RegisterGlobalFunction("void ForceGC()", asFUNCTION(ForceGC), asCALL_CDECL);
 	r |= engine->RegisterGlobalFunction("int FontLive()", asFUNCTION(FontLive), asCALL_CDECL);
+	r |= engine->RegisterObjectType("GcNative", 0, asOBJ_REF | asOBJ_GC);
+	r |= engine->RegisterObjectBehaviour("GcNative", asBEHAVE_FACTORY, "GcNative@ f()",
+	                                    asFUNCTION(GcNativeFactory), asCALL_CDECL);
+	r |= engine->RegisterObjectBehaviour("GcNative", asBEHAVE_ADDREF, "void f()",
+	                                    asMETHOD(GcNative, AddRef), asCALL_THISCALL);
+	r |= engine->RegisterObjectBehaviour("GcNative", asBEHAVE_RELEASE, "void f()",
+	                                    asMETHOD(GcNative, Release), asCALL_THISCALL);
+	r |= engine->RegisterObjectBehaviour("GcNative", asBEHAVE_GETREFCOUNT, "int f()",
+	                                    asMETHOD(GcNative, GetRefCount), asCALL_THISCALL);
+	r |= engine->RegisterObjectBehaviour("GcNative", asBEHAVE_SETGCFLAG, "void f()",
+	                                    asMETHOD(GcNative, SetFlag), asCALL_THISCALL);
+	r |= engine->RegisterObjectBehaviour("GcNative", asBEHAVE_GETGCFLAG, "bool f()",
+	                                    asMETHOD(GcNative, GetFlag), asCALL_THISCALL);
+	r |= engine->RegisterObjectBehaviour("GcNative", asBEHAVE_ENUMREFS, "void f(int&in)",
+	                                    asMETHOD(GcNative, EnumRefs), asCALL_THISCALL);
+	r |= engine->RegisterObjectBehaviour("GcNative", asBEHAVE_RELEASEREFS, "void f(int&in)",
+	                                    asMETHOD(GcNative, ReleaseRefs), asCALL_THISCALL);
+	r |= engine->RegisterObjectMethod("GcNative", "int GetRefCount()",
+	                                  asMETHOD(GcNative, GetRefCount), asCALL_THISCALL);
+	r |= engine->RegisterGlobalFunction("GcNative@ PinNative()", asFUNCTION(PinNative), asCALL_CDECL);
+	r |= engine->RegisterGlobalFunction("int PinnedRefs()", asFUNCTION(PinnedRefs), asCALL_CDECL);
+	r |= engine->RegisterGlobalFunction("int PinnedLive()", asFUNCTION(PinnedLive), asCALL_CDECL);
+	r |= engine->RegisterObjectType("Device", 0, asOBJ_REF);
+	r |= engine->RegisterObjectBehaviour("Device", asBEHAVE_FACTORY, "Device@ f()",
+	                                    asFUNCTION(DeviceFactory), asCALL_CDECL);
+	r |= engine->RegisterObjectBehaviour("Device", asBEHAVE_ADDREF, "void f()",
+	                                    asMETHOD(Device, AddRef), asCALL_THISCALL);
+	r |= engine->RegisterObjectBehaviour("Device", asBEHAVE_RELEASE, "void f()",
+	                                    asMETHOD(Device, Release), asCALL_THISCALL);
+	r |= engine->RegisterObjectMethod("Device", "int GetRefCount()", asMETHOD(Device, GetRefCount),
+	                                  asCALL_THISCALL);
+	r |= engine->RegisterGlobalFunction("int DeviceRefs()", asFUNCTION(DeviceRefs), asCALL_CDECL);
+	r |= engine->RegisterGlobalFunction("int DeviceDestroyed()", asFUNCTION(DeviceDestroyed),
+	                                    asCALL_CDECL);
 	g_engine = engine;
 	if (r < 0) {
 		Fail("registration");
