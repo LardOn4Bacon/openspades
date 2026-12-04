@@ -124,12 +124,13 @@ namespace spades {
 			SDL_GetWindowSize(window, &w, &h);
 			int drawableW = w;
 			int drawableH = h;
-			if (SDL_GL_GetDrawableSize(window, &drawableW, &drawableH) == 0 && drawableW > 0 &&
-			    drawableH > 0) {
+			// SDL_GL_GetDrawableSize returns void. HiDPI and a Wayland scale
+			// factor make the drawable larger than the window. A viewport
+			// based on the window size draws the menu into the bottom-left
+			// of the buffer.
+			SDL_GL_GetDrawableSize(window, &drawableW, &drawableH);
+			if (drawableW > 0 && drawableH > 0) {
 				SPLog("Window size %d x %d, drawable size %d x %d", w, h, drawableW, drawableH);
-				// HiDPI and a Wayland scale factor make the drawable larger
-				// than the window. A viewport based on the window size draws
-				// the menu into the bottom-left of the buffer.
 				w = drawableW;
 				h = drawableH;
 			} else {
