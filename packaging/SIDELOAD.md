@@ -53,13 +53,13 @@ Before the first launch, edit `~/OpenSpades/user-config.cfg` if you want a diffe
 
 ## 5. First launch (Desktop Mode)
 
-Launch from Desktop Mode or Game Mode, not from an SSH shell that has no display. If `WAYLAND_DISPLAY` and `DISPLAY` are both unset, the launcher uses `/run/user/<uid>/wayland-0` when that socket exists. Otherwise it prints an error and does not start, so a missing display cannot switch the saved renderer to software.
+An SSH shell does not inherit the Plasma session. The launcher reads `WAYLAND_DISPLAY`, `DISPLAY`, `XAUTHORITY`, and `XDG_RUNTIME_DIR` from the running `plasmashell` or `kwin` process and logs what it picked. It also lists `/run/user/<uid>/wayland-*`. It does not assume the socket is `wayland-0`. Values already set in the shell are left alone. A missing display still exits before the game can save a software renderer.
 
 ```sh
 ~/OpenSpades/openspades.sh
 ```
 
-The launcher writes `r_renderer: gl` into `SPConfig.cfg` on every start. To keep the software renderer, launch with `OPENSPADES_RENDERER=sw`. It also writes `r_fullscreen: 1`, `r_videoWidth: 1920`, and `r_videoHeight: 1080` so the window matches the Pocket's panel. Override those with `OPENSPADES_FULLSCREEN`, `OPENSPADES_WIDTH`, and `OPENSPADES_HEIGHT`. When `WAYLAND_DISPLAY` is set and `SDL_VIDEODRIVER` is not, the launcher selects SDL's Wayland driver. An explicit `SDL_VIDEODRIVER`, including `SDL_VIDEODRIVER=x11`, is left as set.
+The launcher writes `r_renderer: gl` into `SPConfig.cfg` on every start. To keep the software renderer, launch with `OPENSPADES_RENDERER=sw`. It also writes `r_fullscreen: 1`, `r_videoWidth: 1920`, and `r_videoHeight: 1080` so the window matches the Pocket's panel. Override those with `OPENSPADES_FULLSCREEN`, `OPENSPADES_WIDTH`, and `OPENSPADES_HEIGHT`. When `WAYLAND_DISPLAY` is set and `SDL_VIDEODRIVER` is not, the launcher selects SDL's Wayland driver. An explicit `SDL_VIDEODRIVER`, including `SDL_VIDEODRIVER=x11`, is left as set. Over SSH, `SDL_VIDEODRIVER=x11` uses the `DISPLAY` and `XAUTHORITY` copied from the Plasma session.
 
 The script needs the network once, to fetch the official paks into `~/.local/share/openspades/Resources/`. It also writes a desktop entry at `~/.local/share/applications/openspades-armada.desktop`. After that, OpenSpades shows up in the Plasma menu.
 

@@ -51,19 +51,101 @@ set_cfg r_fullscreen "$fullscreen"
 set_cfg r_videoWidth "$video_width"
 set_cfg r_videoHeight "$video_height"
 
-if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
-	uid=$(id -u)
-	runtime="/run/user/$uid"
-	if [ -S "$runtime/wayland-0" ]; then
-		export XDG_RUNTIME_DIR="$runtime"
-		export WAYLAND_DISPLAY=wayland-0
-		echo "No display was set. Using $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
-	else
-		echo "OpenSpades needs a Wayland or X11 display." >&2
-		echo "Start it from Desktop Mode or Game Mode." >&2
-		echo "An SSH shell has neither WAYLAND_DISPLAY nor DISPLAY, and $runtime/wayland-0 was not found." >&2
-		exit 1
+# An SSH shell has none of the desktop session's variables. Plasma keeps
+# them on plasmashell and kwin. Copy the ones this launch did not set.
+uid=$(id -u)
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+	export XDG_RUNTIME_DIR="/run/user/$uid"
+fi
+
+session_env() {
+	pid=$1
+	key=$2
+	tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | while IFS= read -r line; do
+		case $line in
+			"$key"=*)
+				printf '%s\n' "${line#"$key"=}"
+				break
+				;;
+		esac
+	done
+}
+
+session_pid=
+session_name=
+for want in plasmashell kwin_wayland kwin_wayland_wr kwin_x11; do
+	for dir in /proc/[0-9]*; do
+		comm=$(cat "$dir/comm" 2>/dev/null || true)
+		if [ "$comm" = "$want" ] && [ -r "$dir/environ" ]; then
+			session_pid=${dir#/proc/}
+			session_name=$want
+			break
+		fi
+	done
+	if [ -n "$session_pid" ]; then
+		break
 	fi
+done
+
+if [ -n "$session_pid" ]; then
+	echo "Session process: $session_name pid $session_pid"
+	for key in WAYLAND_DISPLAY DISPLAY XAUTHORITY XDG_RUNTIME_DIR; do
+		val=$(session_env "$session_pid" "$key")
+		if [ -z "$val" ]; then
+			continue
+		fi
+		case $key in
+			WAYLAND_DISPLAY) current=${WAYLAND_DISPLAY:-} ;;
+			DISPLAY) current=${DISPLAY:-} ;;
+			XAUTHORITY) current=${XAUTHORITY:-} ;;
+			XDG_RUNTIME_DIR) current=${XDG_RUNTIME_DIR:-} ;;
+		esac
+		if [ -n "$current" ]; then
+			echo "Session $key=$val (kept $current)"
+		else
+			export "$key=$val"
+			echo "Session $key=$val"
+		fi
+	done
+else
+	echo "No plasmashell or kwin process was readable. Session variables were not copied."
+fi
+
+echo "Wayland sockets in $XDG_RUNTIME_DIR:"
+socket_count=0
+only_socket=
+for sock in "$XDG_RUNTIME_DIR"/wayland-*; do
+	if [ -S "$sock" ]; then
+		echo "  $sock"
+		socket_count=$((socket_count + 1))
+		only_socket=${sock##*/}
+	fi
+done
+if [ "$socket_count" -eq 0 ]; then
+	echo "  (none)"
+fi
+
+# The session name wins. A single socket is the fallback when the session
+# did not name one. Several sockets and no name is not guessed.
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ "$socket_count" -eq 1 ]; then
+	export WAYLAND_DISPLAY=$only_socket
+	echo "WAYLAND_DISPLAY was unset. Using the only socket $XDG_RUNTIME_DIR/$only_socket"
+fi
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+	session_socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+	if [ -S "$session_socket" ]; then
+		echo "Wayland socket: $session_socket"
+	else
+		echo "WAYLAND_DISPLAY=$WAYLAND_DISPLAY but $session_socket is not a socket." >&2
+	fi
+fi
+
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+	echo "OpenSpades needs a Wayland or X11 display." >&2
+	echo "Start Plasma Desktop or Game Mode, then run this script again." >&2
+	echo "An SSH shell does not inherit the session. No plasmashell/kwin environment and no Wayland socket was found." >&2
+	exit 1
 fi
 
 # An explicit SDL_VIDEODRIVER, including SDL_VIDEODRIVER=x11, is left as set.
@@ -123,5 +205,9 @@ EOF
 
 export LD_LIBRARY_PATH="$ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 echo "Renderer: $renderer"
+echo "WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:-unset}"
+echo "DISPLAY: ${DISPLAY:-unset}"
+echo "XAUTHORITY: ${XAUTHORITY:-unset}"
+echo "XDG_RUNTIME_DIR: ${XDG_RUNTIME_DIR:-unset}"
 echo "SDL_VIDEODRIVER: ${SDL_VIDEODRIVER:-unset}"
 exec "$ROOT/bin/openspades" "$@"
