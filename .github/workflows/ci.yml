@@ -6,16 +6,16 @@ on:
 jobs:
   build-windows:
     name: Build (Windows)
-    runs-on: windows-2019
+    runs-on: windows-2022
     steps:
       - name: Checkout
-        uses: actions/checkout@v1
+        uses: actions/checkout@v4
         with:
           submodules: true
           path: openspades
 
       - name: Cache vcpkg and dependencies
-        uses: actions/cache@v2
+        uses: actions/cache@v4
         with:
           path: |
             vcpkg/installed
@@ -23,9 +23,11 @@ jobs:
           key: ${{ runner.os }}-${{ hashFiles('vcpkg_x86-windows.txt', '.gitmodules') }}
 
       - name: Bootstrap vcpkg
+        working-directory: openspades
         run: vcpkg/bootstrap-vcpkg.bat
 
       - name: Build dependencies
+        working-directory: openspades
         run: vcpkg/vcpkg install @vcpkg_x86-windows.txt
 
       - name: Build application
@@ -38,16 +40,16 @@ jobs:
 
   build-macos:
     name: Build (macOS)
-    runs-on: macos-12
+    runs-on: macos-14
     steps:
       - name: Checkout
-        uses: actions/checkout@v1
+        uses: actions/checkout@v4
         with:
           submodules: true
           path: openspades
 
       - name: Cache vcpkg and dependencies
-        uses: actions/cache@v2
+        uses: actions/cache@v4
         with:
           path: |
             vcpkg/installed
@@ -55,9 +57,11 @@ jobs:
           key: ${{ runner.os }}-${{ hashFiles('vcpkg_x86_64-darwin.txt', '.gitmodules') }}
 
       - name: Bootstrap vcpkg
+        working-directory: openspades
         run: vcpkg/bootstrap-vcpkg.sh
 
       - name: Build dependencies
+        working-directory: openspades
         run: vcpkg/vcpkg install @vcpkg_x86_64-darwin.txt
 
       - name: Build application
@@ -73,7 +77,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Install Nix
         uses: cachix/install-nix-action@v17
