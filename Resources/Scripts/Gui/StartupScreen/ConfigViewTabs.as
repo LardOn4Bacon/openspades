@@ -350,7 +350,7 @@ namespace spades {
             {
                 spades::ui::Field e(Manager);
                 AddChild(e);
-                e.Bounds = AABB2(0, 0, 45.f, 24.f);
+                e.Bounds = AABB2(0, 0, spades::UiPx(45.f), spades::UiPx(24.f));
                 e.DenyNonAscii = true;
                 @e.Changed = spades::ui::EventHandler(this.ValueEditHandler);
                 @widthField = e;
@@ -358,7 +358,7 @@ namespace spades {
             {
                 spades::ui::Field e(Manager);
                 AddChild(e);
-                e.Bounds = AABB2(53, 0, 45.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(53.f), 0, spades::UiPx(45.f), spades::UiPx(24.f));
                 e.DenyNonAscii = true;
                 @e.Changed = spades::ui::EventHandler(this.ValueEditHandler);
                 @heightField = e;
@@ -366,7 +366,7 @@ namespace spades {
             {
                 StartupScreenComboBoxDropdownButton e(Manager);
                 AddChild(e);
-                e.Bounds = AABB2(100, 0, 24.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(100.f), 0, spades::UiPx(24.f), spades::UiPx(24.f));
                 @e.Activated = spades::ui::EventHandler(this.ShowDropdown);
                 @dropdownButton = e;
             }
