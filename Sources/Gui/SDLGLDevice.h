@@ -23,6 +23,8 @@
 #include <Imports/OpenGL.h>
 #include <Imports/SDL.h>
 
+#include <vector>
+
 #include <Draw/IGLDevice.h>
 
 namespace spades {
@@ -32,6 +34,21 @@ namespace spades {
 			SDL_GLContext context;
 			int w, h;
 			unsigned defaultVao = 0;
+			// Core profile rejects client-memory vertex arrays. Calls that pass
+			// a CPU pointer are replayed from this buffer at draw time.
+			struct ClientAttrib {
+				unsigned index;
+				int size;
+				unsigned type;
+				bool normalized;
+				int stride;
+				const void *ptr;
+			};
+			std::vector<ClientAttrib> clientAttribs;
+			unsigned streamingArray = 0;
+			unsigned streamingIndex = 0;
+			void UploadClientArrays(int first, int count);
+			static int GlTypeSize(unsigned type);
 
 		protected:
 			~SDLGLDevice();

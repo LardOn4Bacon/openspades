@@ -1263,8 +1263,68 @@ namespace spades {
 			CheckError();
 		}
 
+		int SDLGLDevice::GlTypeSize(unsigned type) {
+			switch (type) {
+				case GL_UNSIGNED_BYTE:
+				case GL_BYTE: return 1;
+				case GL_UNSIGNED_SHORT:
+				case GL_SHORT: return 2;
+				case GL_UNSIGNED_INT:
+				case GL_INT:
+				case GL_FLOAT: return 4;
+				case GL_DOUBLE: return 8;
+				default: return 4;
+			}
+		}
+
+		void SDLGLDevice::UploadClientArrays(int first, int count) {
+			if (clientAttribs.empty() || count <= 0)
+				return;
+			const char *minPtr = nullptr;
+			const char *maxPtr = nullptr;
+			for (const ClientAttrib &a : clientAttribs) {
+				int stride = a.stride;
+				int packed = a.size * GlTypeSize(a.type);
+				if (stride <= 0)
+					stride = packed;
+				const char *base = static_cast<const char *>(a.ptr);
+				const char *start = base + static_cast<size_t>(first) * stride;
+				const char *end = base + static_cast<size_t>(first + count - 1) * stride + packed;
+				if (minPtr == nullptr || start < minPtr)
+					minPtr = start;
+				if (maxPtr == nullptr || end > maxPtr)
+					maxPtr = end;
+			}
+			if (streamingArray == 0)
+				glGenBuffers(1, &streamingArray);
+			glBindBuffer(GL_ARRAY_BUFFER, streamingArray);
+			glBufferData(GL_ARRAY_BUFFER, maxPtr - minPtr, minPtr, GL_STREAM_DRAW);
+			for (const ClientAttrib &a : clientAttribs) {
+				const void *offset = reinterpret_cast<const void *>(
+				  static_cast<const char *>(a.ptr) - minPtr);
+				glVertexAttribPointer(a.index, a.size, a.type, a.normalized ? GL_TRUE : GL_FALSE,
+				                      a.stride, offset);
+			}
+			glBindBuffer(GL_ARRAY_BUFFER, 0);
+			clientAttribs.clear();
+			CheckError();
+		}
+
 		void SDLGLDevice::VertexAttribPointer(UInteger index, Integer size, Enum type,
 		                                      bool normalized, Sizei stride, const void *data) {
+			GLint boundArray = 0;
+			glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &boundArray);
+			if (boundArray == 0 && data != nullptr) {
+				ClientAttrib attrib;
+				attrib.index = index;
+				attrib.size = size;
+				attrib.type = parseType(type);
+				attrib.normalized = normalized;
+				attrib.stride = stride;
+				attrib.ptr = data;
+				clientAttribs.push_back(attrib);
+				return;
+			}
 #if GLEW
 			if (glVertexAttribPointer)
 				glVertexAttribPointer(index, size, parseType(type), normalized, stride, data);
@@ -1341,6 +1401,7 @@ namespace spades {
 			}
 			vertCount += count;
 			drawOps++;
+			UploadClientArrays(first, count);
 			CheckExistence(glDrawArrays);
 			glDrawArrays(md, first, count);
 			CheckError();
@@ -1361,8 +1422,42 @@ namespace spades {
 			}
 			vertCount += count;
 			drawOps++;
+			GLenum indexType = parseType(type);
+			GLint boundElement = 0;
+			glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &boundElement);
+			const void *indexOffset = indices;
+			if (boundElement == 0 && indices != nullptr && count > 0) {
+				unsigned maxIndex = 0;
+				if (indexType == GL_UNSIGNED_INT) {
+					const unsigned *p = static_cast<const unsigned *>(indices);
+					for (Sizei i = 0; i < count; ++i)
+						if (p[i] > maxIndex)
+							maxIndex = p[i];
+				} else if (indexType == GL_UNSIGNED_SHORT) {
+					const unsigned short *p = static_cast<const unsigned short *>(indices);
+					for (Sizei i = 0; i < count; ++i)
+						if (p[i] > maxIndex)
+							maxIndex = p[i];
+				} else {
+					const unsigned char *p = static_cast<const unsigned char *>(indices);
+					for (Sizei i = 0; i < count; ++i)
+						if (p[i] > maxIndex)
+							maxIndex = p[i];
+				}
+				UploadClientArrays(0, static_cast<int>(maxIndex) + 1);
+				if (streamingIndex == 0)
+					glGenBuffers(1, &streamingIndex);
+				glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, streamingIndex);
+				glBufferData(GL_ELEMENT_ARRAY_BUFFER, count * GlTypeSize(indexType), indices,
+				             GL_STREAM_DRAW);
+				indexOffset = nullptr;
+			} else {
+				UploadClientArrays(0, count);
+			}
 			CheckExistence(glDrawElements);
-			glDrawElements(md, count, parseType(type), indices);
+			glDrawElements(md, count, indexType, indexOffset);
+			if (boundElement == 0 && indices != nullptr)
+				glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 			CheckError();
 		}
 
@@ -1380,6 +1475,7 @@ namespace spades {
 				case Triangles: md = GL_TRIANGLES; break;
 				default: SPInvalidEnum("mode", mode);
 			}
+			UploadClientArrays(first, count);
 #if GLEW
 			if (glDrawArraysInstanced)
 				glDrawArraysInstanced(md, first, count, instances);
