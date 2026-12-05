@@ -256,7 +256,7 @@ Still to do, in this order:
 
 # Porting notes: Retroid Pocket 6 on Armada OS
 
-This fork (`LardOn4Bacon/openspades`) is an independent port of OpenSpades. v1 target: the Retroid Pocket 6 running Armada OS (arm64), controller-first, with online play on public servers. This file is the plan. It does not change the game.
+This fork is an independent port of OpenSpades. v1 target: the Retroid Pocket 6 running Armada OS (arm64), controller-first, with online play on public servers. This file is the plan. It does not change the game.
 
 The tree these notes were checked against is `master` at `ff9b3e71`. License stays GPLv3 (`LICENSE`). Credits stay in `AUTHORS`. Do not add `pak000-Nonfree.pak`, or any other non-free asset, to the repo or as its own download.
 
@@ -319,16 +319,16 @@ One pull request each, all against this fork's `master`. Do not open them on `yv
 2. AngelScript on Linux aarch64: fix the calling-convention selection, or build with `AS_MAX_PORTABILITY`.
 3. Online play: HTTPS as the default server-list URL, a failed fetch that leaves the client usable, direct connect unchanged. Join a live 0.75 server on the device.
 4. Packaging: aarch64 Flatpak, or a tarball plus `.desktop` and a Steam shortcut. Fetch paks at install time.
-5. Controller menu navigation (`SDL_GameController`): main menu, setup, server browser. The player name is not typed: `cg_playerName` defaults to `LardOn4Bacon` in config (the script default today is `Deuce`, in `Resources/Scripts/Gui/MainScreen/CreateProfileScreen.as`), with controller-pickable presets.
+5. Controller menu navigation (`SDL_GameController`): main menu, setup, server browser. The player name is not typed: `cg_playerName` is set in the install config (the script default today is `Deuce`, in `Resources/Scripts/Gui/MainScreen/CreateProfileScreen.as`), with controller-pickable presets.
 6. Handheld default binds for in-game controls.
 7. Measure frame time at 1080p on the device, then tune. Keep the before and after numbers.
 8. Later, optional: a GLES backend.
 9. Later, optional: a PortMaster package.
-10. Low priority, last: an on-screen keyboard. Jhmaal does not plan to chat, and the name is set from config as in ticket 5. Use the Steam OSK in Game Mode if it works; otherwise an in-game keyboard, and only if a text field still needs it.
+10. Low priority, last: an on-screen keyboard. Chat is out of scope for the first version, and the name is set from config as in ticket 5. Use the Steam OSK in Game Mode if it works; otherwise an in-game keyboard, and only if a text field still needs it.
 
 ## Device checks
 
-Measured by Jhmaal on his RP6 on 2026-12-03, over SSH. SSH is toggled under Decky, then Armada Control, then Settings. The login is `armada`. `glxinfo` needs a display, so this session used `eglinfo`.
+Measured on the device on 2026-12-03, over SSH. SSH is toggled under Decky, then Armada Control, then Settings. The login is `armada`. `glxinfo` needs a display, so this session used `eglinfo`.
 
 Verified that day:
 
