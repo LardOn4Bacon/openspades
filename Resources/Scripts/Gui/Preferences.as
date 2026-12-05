@@ -732,13 +732,12 @@ namespace spades {
             label.Alignment = Vector2(0.f, 0.5f);
             label.Bounds = AABB2(spades::UiPx(10.f), 0.f, spades::UiPx(240.f), spades::UiPx(32.f));
             container.AddChild(label);
-            array<string> captions = {_Tr("Preferences", "Default"),
-                                      _Tr("Preferences", "Flick + gyro"),
-                                      _Tr("Preferences", "Gyro on aim")};
-            for (uint i = 0; i < captions.length; ++i) {
-                LayoutPresetButton field(Parent.Manager, captions[i], int(i));
-                field.Bounds = AABB2(FieldX + FieldWidth / captions.length * i, 1.f,
-                                     FieldWidth / captions.length, spades::UiPx(30.f));
+            int count = LayoutMenuCount();
+            for (int i = 0; i < count; ++i) {
+                string caption = _Tr("Preferences", LayoutMenuCaption(i));
+                LayoutPresetButton field(Parent.Manager, caption, LayoutMenuPreset(i));
+                field.Bounds = AABB2(FieldX + FieldWidth / count * i, 1.f, FieldWidth / count,
+                                     spades::UiPx(30.f));
                 container.AddChild(field);
             }
         }

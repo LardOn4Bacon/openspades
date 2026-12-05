@@ -118,8 +118,13 @@ namespace spades {
 		namespace {
 			void SetCaptureFlag(bool capture) { SetPadBindCapture(capture); }
 			std::string GetDebugText() { return PadDebugText(); }
+			int ScriptLayoutMenuCount() { return LayoutMenuCount(); }
+			int ScriptLayoutMenuPreset(int index) { return LayoutMenuPreset(index); }
+			std::string ScriptLayoutMenuCaption(int index) { return LayoutMenuCaption(index); }
 
 			void ApplyControlLayout(int id) {
+				if (id < 0)
+					return;
 				ControlLayout layout = LayoutForPreset(id);
 				cg_controlLayout = layout.id;
 				cg_gyroMode = layout.gyroMode;
@@ -127,6 +132,8 @@ namespace spades {
 				cg_flickStick = layout.flickStick;
 				cg_gyroSensitivity = layout.gyroSensitivity;
 				cg_flickTime = layout.flickTime;
+				SPLog("Layout preset %d applied: gyro mode %d, flick %d", layout.id, layout.gyroMode,
+				      layout.flickStick);
 				if (!layout.restoreBinds)
 					return;
 				int count = 0;
@@ -151,6 +158,12 @@ namespace spades {
 					                            asCALL_CDECL);
 					eng->RegisterGlobalFunction("void ApplyControlLayout(int)",
 					                            asFUNCTION(ApplyControlLayout), asCALL_CDECL);
+					eng->RegisterGlobalFunction("int LayoutMenuCount()",
+					                            asFUNCTION(ScriptLayoutMenuCount), asCALL_CDECL);
+					eng->RegisterGlobalFunction("int LayoutMenuPreset(int)",
+					                            asFUNCTION(ScriptLayoutMenuPreset), asCALL_CDECL);
+					eng->RegisterGlobalFunction("string LayoutMenuCaption(int)",
+					                            asFUNCTION(ScriptLayoutMenuCaption), asCALL_CDECL);
 					eng->SetDefaultNamespace("");
 				}
 			};
@@ -570,6 +583,21 @@ namespace spades {
 				AimPixels look = GyroAimStep(sample, gyro, gyroFilter, lookDt, 1.f);
 				if (look.x != 0.f || look.y != 0.f)
 					view.LookRadians(look.x, look.y, true);
+				// Once a second while gyro or the flick stick is enabled. raw is the
+				// last sensor payload, in deg/s, even when it is too old to apply.
+				static Uint32 lastAimLog = 0;
+				Uint32 nowMs = SDL_GetTicks();
+				bool fresh = sensorMs != 0 && nowMs - sensorMs <= 150;
+				if ((mode != 0 || flick) && (lastAimLog == 0 || nowMs - lastAimLog >= 1000)) {
+					lastAimLog = nowMs;
+					const float toDeg = 57.2957795f;
+					float flickDeg = flick ? flickStick.size * toDeg : 0.f;
+					SPLog("Gyro aim: raw %.1f %.1f %.1f deg/s, applied yaw %.4f pitch %.4f rad, "
+					      "layout %d, flick %s, flick angle %.1f deg, ads %d, fresh %d",
+					      sensor.gyro[0] * toDeg, sensor.gyro[1] * toDeg, sensor.gyro[2] * toDeg,
+					      look.x, look.y, (int)cg_controlLayout, flick ? "on" : "off", flickDeg,
+					      gyro.adsHeld ? 1 : 0, fresh ? 1 : 0);
+				}
 			}
 
 			auto digital = [&](float axis, const std::string &negKey, const std::string &posKey,

@@ -64,6 +64,74 @@ namespace spades {
 			return layout;
 		}
 
+		// The setup row, left to right. The id is the index. An index past the row
+		// does not wrap, so the last caption cannot be selected by walking off the end.
+		struct LayoutMenuEntry {
+			int id;
+			const char *caption;
+		};
+
+		inline const LayoutMenuEntry *LayoutMenuEntries(int &count) {
+			static const LayoutMenuEntry entries[] = {
+			  {0, "Default"},
+			  {1, "Flick + gyro"},
+			  {2, "Gyro on aim"},
+			};
+			count = static_cast<int>(sizeof(entries) / sizeof(entries[0]));
+			return entries;
+		}
+
+		inline int LayoutMenuCount() {
+			int count = 0;
+			LayoutMenuEntries(count);
+			return count;
+		}
+
+		inline int LayoutMenuPreset(int index) {
+			int count = 0;
+			const LayoutMenuEntry *entries = LayoutMenuEntries(count);
+			if (index < 0 || index >= count)
+				return -1;
+			return entries[index].id;
+		}
+
+		inline const char *LayoutMenuCaption(int index) {
+			int count = 0;
+			const LayoutMenuEntry *entries = LayoutMenuEntries(count);
+			if (index < 0 || index >= count)
+				return "";
+			return entries[index].caption;
+		}
+
+		// The cvars ApplyControlLayout writes when the setup row activates this index.
+		struct LayoutCvars {
+			bool wrote = false;
+			int controlLayout = 0;
+			int gyroMode = 0;
+			int gyroSpace = 0;
+			int flickStick = 0;
+			float gyroSensitivity = 0.f;
+			float flickTime = 0.f;
+			bool restoreBinds = false;
+		};
+
+		inline LayoutCvars CvarsForMenuIndex(int index) {
+			LayoutCvars out;
+			int preset = LayoutMenuPreset(index);
+			if (preset < 0)
+				return out;
+			ControlLayout layout = LayoutForPreset(preset);
+			out.wrote = true;
+			out.controlLayout = layout.id;
+			out.gyroMode = layout.gyroMode;
+			out.gyroSpace = layout.gyroSpace;
+			out.flickStick = layout.flickStick;
+			out.gyroSensitivity = layout.gyroSensitivity;
+			out.flickTime = layout.flickTime;
+			out.restoreBinds = layout.restoreBinds;
+			return out;
+		}
+
 		// The button map the handheld port already uses. Default is the only preset that writes it.
 		inline const LayoutBind *DefaultControlBinds(int &count) {
 			static const LayoutBind binds[] = {
