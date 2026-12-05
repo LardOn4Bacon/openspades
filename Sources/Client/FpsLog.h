@@ -16,9 +16,14 @@ namespace spades {
 			float windowTime = 0.f;
 			bool noted = false;
 			bool haveStamp = false;
+			bool armed = false;
+			bool playing = false;
 			std::chrono::steady_clock::time_point stamp;
+			std::chrono::steady_clock::time_point armTime;
 
 		public:
+			void Arm();
+			void BeginPlay();
 			void Frame();
 			void LogSession();
 		};

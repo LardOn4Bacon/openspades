@@ -20,6 +20,7 @@
 
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 
@@ -531,7 +532,15 @@ namespace spades {
 					// 800x480 startup window in the corner.
 					sdlFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 				}
-				sdlFlags |= SDL_WINDOW_ALLOW_HIGHDPI;
+				// Wayland's current/desktop mode is the logical size (xdg-output).
+				// SDL_WINDOW_ALLOW_HIGHDPI asks for a backbuffer of
+				// logical size times the compositor scale, which is the
+				// native mode when that scale is greater than 1.
+				// OPENSPADES_HIGHDPI=0 leaves the backbuffer at the logical size.
+				const char *highDpiEnv = std::getenv("OPENSPADES_HIGHDPI");
+				bool highDpi = highDpiEnv == nullptr || highDpiEnv[0] == '\0' || highDpiEnv[0] != '0';
+				if (highDpi)
+					sdlFlags |= SDL_WINDOW_ALLOW_HIGHDPI;
 #ifdef __MACOSX__
 				if (!m_hasSystemMenu && !r_fullscreen)
 					sdlFlags |= SDL_WINDOW_BORDERLESS;
@@ -563,6 +572,36 @@ namespace spades {
 				SDL_StopTextInput();
 				SPLog("SDL text input active: %s",
 				      SDL_IsTextInputActive() == SDL_TRUE ? "yes" : "no");
+				SDL_PumpEvents();
+				{
+					int winW = 0, winH = 0, drawW = 0, drawH = 0;
+					SDL_GetWindowSize(window, &winW, &winH);
+					SDL_GL_GetDrawableSize(window, &drawW, &drawH);
+					int display = SDL_GetWindowDisplayIndex(window);
+					float ddpi = 0.f, hdpi = 0.f, vdpi = 0.f;
+					int dpiOk = display >= 0 ? SDL_GetDisplayDPI(display, &ddpi, &hdpi, &vdpi) : -1;
+					const char *dpiHint = SDL_GetHint(SDL_HINT_VIDEO_HIGHDPI_DISABLED);
+					const char *modeHint = SDL_GetHint(SDL_HINT_VIDEO_WAYLAND_MODE_EMULATION);
+					SPLog("Display size: r_video %dx%d fullscreen %s highdpi %s, "
+					      "window %dx%d, drawable %dx%d, dpi %.2f/%.2f/%.2f (%s), "
+					      "SDL_VIDEO_HIGHDPI_DISABLED=%s, "
+					      "SDL_VIDEO_WAYLAND_MODE_EMULATION=%s",
+					      (int)r_videoWidth, (int)r_videoHeight,
+					      (sdlFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0
+					        ? "desktop"
+					        : ((sdlFlags & SDL_WINDOW_FULLSCREEN) != 0 ? "exclusive" : "no"),
+					      highDpi ? "yes" : "no", winW, winH, drawW, drawH, ddpi, hdpi, vdpi,
+					      dpiOk == 0 ? "ok" : "failed",
+					      dpiHint != nullptr ? dpiHint : "(unset)",
+					      modeHint != nullptr ? modeHint : "(unset)");
+					int modes = display >= 0 ? SDL_GetNumDisplayModes(display) : 0;
+					for (int i = 0; i < modes && i < 8; i++) {
+						SDL_DisplayMode mode;
+						if (SDL_GetDisplayMode(display, i, &mode) != 0)
+							continue;
+						SPLog("Display mode %d: %dx%d %d Hz", i, mode.w, mode.h, mode.refresh_rate);
+					}
+				}
 
 #ifdef __APPLE__
 #elif __unix

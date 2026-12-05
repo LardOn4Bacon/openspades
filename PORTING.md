@@ -173,10 +173,14 @@ There is no 120 fps constant in the client. `cl_fps` defaults to `0` (`Sources/G
 
 `Phase ... ms` lines time connect, shader preload, image/sound/model registration, map decode, terrain renderer setup, and the first 20 world frames (including map chunk realize and the sunlight pass). They are there to show the early 1% low. Nothing in those paths was changed to go faster.
 
-Paste all of these from `~/.local/share/openspades/Resources/SystemMessages.log`, plus the server name:
+`OPENSPADES_HIGHDPI` defaults to `1`. That sets `SDL_WINDOW_ALLOW_HIGHDPI`, which SDL 2.32.10 uses on Wayland to size the backbuffer as logical window times the compositor scale. `SDL_GetDesktopDisplayMode` stays the logical size (xdg-output), so a 150% scale reports a 1280x720 desktop on a 1920x1080 panel while the drawable can be 1920x1080. `OPENSPADES_HIGHDPI=0 ./openspades.sh` turns the flag off and the backbuffer stays at the logical size. The `Display size:` line records `r_videoWidth`/`r_videoHeight`, fullscreen, the flag, `SDL_GetWindowSize`, `SDL_GL_GetDrawableSize`, `SDL_GetDisplayDPI`, and the two Wayland hints. `Display mode N:` lines are the modes SDL listed.
+
+The fps window and the session both start after `first-frame 1`, so the loading screen is not in the 1% low. `Join load total` is the time from client construction through that first world frame.
+
+Paste this from `~/.local/share/openspades/Resources/SystemMessages.log`, plus the server name:
 
 ```bash
-grep -E 'Frame pacing:|FPS stats clock:|FPS stats |Phase ' ~/.local/share/openspades/Resources/SystemMessages.log
+grep -E 'Frame pacing:|Display size:|Display mode |FPS stats clock:|FPS stats |Join load total|Phase ' ~/.local/share/openspades/Resources/SystemMessages.log
 ```
 
 A line looks like:
