@@ -51,6 +51,17 @@ namespace spades {
 			GyroFilter gyroFilter;
 			FlickStick flickStick;
 			Uint32 sensorMs = 0;
+			int lookProbeStep = -1;
+			float probeYaw0 = 0.f;
+			float probePitch0 = 0.f;
+			float probeYaw1 = 0.f;
+			float probePitch1 = 0.f;
+			int probeSavedMode = 0;
+			int probeSavedSpace = 0;
+			int probeSavedFlick = 0;
+			float probeSavedSmooth = 0.f;
+			float probeSavedDead = 0.f;
+			bool acceptSynthetic = false;
 			std::vector<std::string> heldKeys;
 			std::string debugText = "No gamepad opened yet.";
 
@@ -61,6 +72,8 @@ namespace spades {
 			void SendNav(View &view, int x, int y);
 			void PollMenu(View &view, float dt);
 			void PollGame(View &view, float dt);
+			void ApplyStickLook(View &view, float dt, float rx, float ry);
+			void RunLookProbe(View &view);
 			void EnableSensors(SDL_GameController *pad);
 			void DispatchToken(View &view, const std::string &token, bool down);
 			void PressActionKey(View &view, const std::string &key, bool down);

@@ -857,6 +857,26 @@ run_ui_tour() {
 		check_png_size "$file"
 		echo "ui tour $label shot $name.png"
 	done
+	if [ "$mode" = world ]; then
+		require_log_line "Look probe passed:" "$log" "$msg" "ui tour $label" \
+			"that a synthetic gyro and flick changed the player view"
+		local before_gyro="$shots/world-before-gyro.png"
+		local after_gyro="$shots/world-after-gyro.png"
+		if [ ! -s "$before_gyro" ] || [ ! -s "$after_gyro" ]; then
+			echo "ui tour $label did not write the in-world gyro frames." >&2
+			exit 1
+		fi
+		check_png_size "$before_gyro"
+		check_png_size "$after_gyro"
+		python3 - "$before_gyro" "$after_gyro" <<'PY'
+import sys
+before = open(sys.argv[1], "rb").read()
+after = open(sys.argv[2], "rb").read()
+if before == after:
+    raise SystemExit("in-world frame did not change after the synthetic gyro")
+print("in-world gyro frames differ (%d vs %d bytes)" % (len(before), len(after)))
+PY
+	fi
 }
 
 if [ -d /shots ]; then

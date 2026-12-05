@@ -302,6 +302,14 @@ namespace spades {
 			return true;
 		}
 
+		int g_tourPhase = -1;
+		bool g_lookProbeBusy = false;
+
+		void NoteTourPhase(int phase) { g_tourPhase = phase; }
+		int TourPhase() { return g_tourPhase; }
+		void SetLookProbeBusy(bool busy) { g_lookProbeBusy = busy; }
+		bool LookProbeBusy() { return g_lookProbeBusy; }
+
 		void RequestUiTourExit() { g_tourExit = true; }
 
 		bool UiTourShouldExit() { return g_tourExit; }

@@ -272,7 +272,9 @@ The gamepad row has to be `ds5-edge`, with no `xbox-elite` beside it. `gyro.env`
 grep -F 'Gyro sensor:' ~/.local/share/openspades/Resources/SystemMessages.log
 ```
 
-`present` with `054c:0df2` and a non-zero rate means the sample reached SDL. `absent` means this build will not aim from motion. To keep that target across a reboot, `sudo ./tools/rp6-rear-buttons.sh install ds5-edge`.
+`present` with `054c:0df2` means the pad reported a gyro. A rate of `unknown` is the Linux joystick backend: it registers that gyro at 0 Hz because it does not know the hardware rate (`SDL_sysjoystick.c`). The samples can still arrive. `absent` means this build will not aim from motion. To keep that target across a reboot, `sudo ./tools/rp6-rear-buttons.sh install ds5-edge`.
+
+The running view is a console screen wrapped around the client. Mouse look was already forwarded through it. Gyro and the flick stick use `LookRadians`, and that call is forwarded the same way, then `Player::Turn` adds it to the local player's orientation. The world update does not copy a server orientation back over the local player.
 
 While gyro or the flick stick is on, the game also writes one line a second:
 
@@ -280,7 +282,7 @@ While gyro or the flick stick is on, the game also writes one line a second:
 grep -F 'Gyro aim:' ~/.local/share/openspades/Resources/SystemMessages.log
 ```
 
-`raw` is the last gyro sample in deg/s. `applied yaw` and `applied pitch` are the radians added that frame (`0` when the mode is idle, or when `fresh` is `0`). `layout` is `cg_controlLayout`. `flick` is on or off, and `flick angle` is the current flick in degrees. `ads` is `1` while the left trigger is past the aim gate. `fresh` is `0` when no sensor event arrived in the last 150 ms, which forces the applied aim to zero.
+`raw` is the last gyro sample in deg/s. `applied yaw` and `applied pitch` are the radians added that frame (`0` when the mode is idle, or when `fresh` is `0`). `flick yaw` is the flick turn consumed that frame. `layout` is `cg_controlLayout`. `flick` is on or off. `flick angle` is the latched angle of the flick that started, so it stays constant while the stick is held still after the turn has already been applied. `ads` is `1` while the left trigger is past the aim gate. `fresh` is `0` when no sensor event arrived in the last 150 ms, which forces the applied aim to zero. `view 1` means the player's orientation was read. `player yaw A -> B` and `pitch A -> B` are that orientation in radians before and after the turn. If those two pairs stay equal while `applied` is not zero, the turn is still not reaching the player.
 
 `cg_gyroMode` is `0` off, `1` always, `2` while the aim-down-sights bind is held, `3` toggle, `4` hold. Mode 2 reads that bind on the same frame the left trigger crosses the gate. `cg_holdAimDownSight` only changes whether the weapon key toggles; it does not turn the gyro off while the trigger is held. The hold and the toggle use `cg_padGyro`, which starts unbound. `cg_gyroSpace` `0` is the SDL axes (yaw is Y, pitch is X). `1` takes yaw around the accelerometer's up axis. `cg_gyroSensitivity` multiplies the sensor rate. `1` turns the view at the same rate the controller is rotating, in radians, and does not go through the mouse curve. Aiming down sights still divides by the zoom scale. A rate quieter than `cg_gyroDeadzone` (rad/s, default `0.02`) is dropped after the rest bias is removed. The bias is the average of samples under `0.05` rad/s once they have lasted `0.4` s. `cg_gyroSmooth` blends toward the new rate (`0` is off). Invert is `cg_gyroInvertYaw` and `cg_gyroInvertPitch`. Setup lists these on the controller tab. Nothing in that path runs when the open controller has no gyro sensor.
 

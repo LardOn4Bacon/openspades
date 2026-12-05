@@ -529,6 +529,7 @@ namespace spades {
 
 		void Client::PrepareHandheldTour() {
 			HandheldTourState &tour = g_handheldTour;
+			gui::NoteTourPhase(tour.phase);
 			if (tour.entered != tour.phase) {
 				tour.entered = tour.phase;
 				auto player = world->GetLocalPlayer();
@@ -568,6 +569,9 @@ namespace spades {
 
 		void Client::FinishHandheldTour() {
 			HandheldTourState &tour = g_handheldTour;
+			// The look probe needs several frames of the same first-person view.
+			if (gui::LookProbeBusy())
+				return;
 			static const char *names[] = {"limbo-team", "limbo-weapon", "scoreboard", "hud-reload",
 			                              "pause",      "chat-log",     "chat-say",   "hud-spectate",
 			                              "controller-test"};
