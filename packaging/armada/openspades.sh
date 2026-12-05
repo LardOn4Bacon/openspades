@@ -252,4 +252,7 @@ echo "DISPLAY: ${DISPLAY:-unset}"
 echo "XAUTHORITY: ${XAUTHORITY:-unset}"
 echo "XDG_RUNTIME_DIR: ${XDG_RUNTIME_DIR:-unset}"
 echo "SDL_VIDEODRIVER: ${SDL_VIDEODRIVER:-unset}"
+if [ -x "$ROOT/tools/rp6-rear-buttons.sh" ]; then
+	"$ROOT/tools/rp6-rear-buttons.sh" check || true
+fi
 exec "$ROOT/bin/openspades" "$@"

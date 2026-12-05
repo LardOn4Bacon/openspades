@@ -20,7 +20,11 @@ dnf install -y --setopt=install_weak_deps=False \
 	wayland-devel wayland-protocols-devel libxkbcommon-devel libdecor-devel \
 	libdrm-devel mesa-libgbm-devel mesa-libEGL-devel \
 	pulseaudio-libs-devel alsa-lib-devel \
-	ImageMagick zip unzip patchelf binutils file which curl ca-certificates
+	ImageMagick zip unzip patchelf binutils file which curl ca-certificates \
+	ShellCheck
+
+# The rear-button helper is shell. Check it before the compile.
+bash /src/tools/rp6-rear-buttons-test.sh
 
 # Fedora 44's SDL2 package is sdl2-compat. It dlopens SDL3 and does not
 # contain the Wayland or KMSDRM drivers. Build SDL 2.32 with both.
@@ -280,6 +284,11 @@ find "$stage/lib" -type f -printf '%f\n' | sort | tee "$stage/BUNDLED-LIBS.txt"
 if [ -f "$src/packaging/armada/openspades.sh" ]; then
 	cp "$src/packaging/armada/openspades.sh" "$stage/openspades.sh"
 	chmod +x "$stage/openspades.sh"
+fi
+if [ -f "$src/tools/rp6-rear-buttons.sh" ]; then
+	mkdir -p "$stage/tools"
+	cp "$src/tools/rp6-rear-buttons.sh" "$stage/tools/rp6-rear-buttons.sh"
+	chmod +x "$stage/tools/rp6-rear-buttons.sh"
 fi
 if [ -f "$src/packaging/armada/user-config.cfg" ]; then
 	cp "$src/packaging/armada/user-config.cfg" "$stage/user-config.cfg"
