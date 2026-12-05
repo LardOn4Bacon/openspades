@@ -31,6 +31,7 @@
 #include <Gui/SDLRunner.h>
 #include <ScriptBindings/Config.h>
 #include <ScriptBindings/ScriptFunction.h>
+#include <cstdlib>
 
 SPADES_SETTING(r_videoWidth);
 SPADES_SETTING(r_videoHeight);
@@ -185,6 +186,8 @@ namespace spades {
 
 		bool StartupScreen::WantsToBeClosed() {
 			SPADES_MARK_FUNCTION();
+			if (startRequested)
+				return true;
 			if (!ui) {
 				return false;
 			}
@@ -220,6 +223,16 @@ namespace spades {
 
 		void StartupScreen::RunFrame(float dt) {
 			SPADES_MARK_FUNCTION();
+
+			const char *autoStart = std::getenv("OPENSPADES_AUTO_START");
+			if (autoStart != nullptr && autoStart[0] != '\0' && autoStart[0] != '0' &&
+			    !startRequested) {
+				static int frames = 0;
+				if (++frames >= 8) {
+					SPLog("Auto-starting past the startup window");
+					Start();
+				}
+			}
 
 			ScopedPrivilegeEscalation privilege;
 			static ScriptFunction func("StartupScreenUI", "void RunFrame(float)");
@@ -329,8 +342,12 @@ namespace spades {
 				startFlag = runner.RunAndGetStartFlag();
 			}
 
-			if (startFlag)
+			// Main.cpp logs this only when the startup window is skipped.
+			// The device launch comes through here.
+			if (startFlag) {
+				SPLog("Starting main screen");
 				spades::StartMainScreen();
+			}
 		}
 	} // namespace gui
 } // namespace spades

@@ -134,6 +134,7 @@ namespace spades {
             wnd.Bounds = this.Bounds;
             @this.sayWindow = wnd;
             @Manager.ActiveElement = wnd.field;
+            wnd.field.ArmSystemTextInput();
         }
 
         private void OnGlobalChat(spades::ui::UIElement @sender) {
@@ -148,6 +149,7 @@ namespace spades {
             wnd.Bounds = this.Bounds;
             @this.sayWindow = wnd;
             @Manager.ActiveElement = wnd.field;
+            wnd.field.ArmSystemTextInput();
         }
 
         void HotKey(string key) {

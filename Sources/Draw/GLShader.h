@@ -27,13 +27,17 @@
 namespace spades {
 	namespace draw {
 		class GLShader {
+		public:
+			enum Type { VertexShader, FragmentShader, GeometryShader };
+
+		private:
 			IGLDevice &device;
 			IGLDevice::UInteger handle;
 			std::vector<std::string> sources;
 			bool compiled;
+			Type shaderType;
 
 		public:
-			enum Type { VertexShader, FragmentShader, GeometryShader };
 
 			GLShader(IGLDevice &, Type);
 			~GLShader();

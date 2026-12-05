@@ -40,6 +40,7 @@
 #include <Core/Math.h>
 #include <Core/Settings.h>
 #include <Draw/GLRenderer.h>
+#include <ScriptBindings/ScriptManager.h>
 #include <Draw/SWPort.h>
 #include <Draw/SWRenderer.h>
 #include <OpenSpades.h>
@@ -133,6 +134,9 @@ namespace spades {
 					break;
 				case SDL_MOUSEWHEEL: view.WheelEvent(-event.wheel.x, -event.wheel.y); break;
 				case SDL_KEYDOWN:
+					SPLog("SDL key down: %s scancode %d repeat %d",
+					      SDL_GetKeyName(event.key.keysym.sym), (int)event.key.keysym.scancode,
+					      event.key.repeat ? 1 : 0);
 					if (!event.key.repeat) {
 						if (event.key.keysym.sym == SDLK_RETURN &&
 						    event.key.keysym.mod & (KMOD_LALT | KMOD_RALT)) {
@@ -157,7 +161,11 @@ namespace spades {
 						view.KeyEvent(TranslateKey(event.key.keysym), true);
 					}
 					break;
-				case SDL_KEYUP: view.KeyEvent(TranslateKey(event.key.keysym), false); break;
+				case SDL_KEYUP:
+					SPLog("SDL key up: %s scancode %d", SDL_GetKeyName(event.key.keysym.sym),
+					      (int)event.key.keysym.scancode);
+					view.KeyEvent(TranslateKey(event.key.keysym), false);
+					break;
 				case SDL_TEXTINPUT: view.TextInputEvent(event.text.text); break;
 				case SDL_TEXTEDITING:
 					view.TextEditingEvent(event.edit.text, event.edit.start, event.edit.length);
@@ -177,6 +185,12 @@ namespace spades {
 				case SDL_CONTROLLERDEVICEREMOVED:
 				case SDL_CONTROLLERBUTTONDOWN:
 				case SDL_CONTROLLERBUTTONUP:
+				case SDL_JOYDEVICEADDED:
+				case SDL_JOYDEVICEREMOVED:
+				case SDL_JOYBUTTONDOWN:
+				case SDL_JOYBUTTONUP:
+				case SDL_JOYAXISMOTION:
+				case SDL_JOYHATMOTION:
 					gamepad.HandleEvent(event, view);
 					break;
 				default: break;
@@ -286,6 +300,15 @@ namespace spades {
 						SDL_StopTextInput();
 					}
 					editing = ed;
+					{
+						bool active = SDL_IsTextInputActive() == SDL_TRUE;
+						static int loggedActive = -1;
+						int now = active ? 1 : 0;
+						if (now != loggedActive) {
+							loggedActive = now;
+							SPLog("SDL text input active: %s", active ? "yes" : "no");
+						}
+					}
 					if (editing) {
 						AABB2 rt = view->GetTextInputRect();
 						SDL_Rect srt;
@@ -433,6 +456,13 @@ namespace spades {
 
 		void SDLRunner::Run(int width, int height) {
 			SPADES_MARK_FUNCTION();
+			// The hint must be set before text input is activated. It asks SDL not
+			// to show an on-screen keyboard while text input is on. Plasma
+			// Wayland still opens its keyboard when SDL_StartTextInput enables
+			// text-input-v3, so text input stays off until a field is opened.
+			SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
+			SPLog("SDL_ENABLE_SCREEN_KEYBOARD=0 (set before text input; Wayland "
+			      "still follows SDL_StartTextInput)");
 			SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
 			try {
 
@@ -472,12 +502,15 @@ namespace spades {
 						if (!r_allowSoftwareRendering)
 							SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
 
-						/* someday...
-						 SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
-						 SDL_GL_CONTEXT_PROFILE_CORE);
-						 SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-						 SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
-						 */
+#ifndef __APPLE__
+						// The Pocket's Mesa driver is a core profile. Match it
+						// so unsized internal formats and illegal pixel types
+						// fail here instead of only on the device.
+						SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
+						                    SDL_GL_CONTEXT_PROFILE_CORE);
+						SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+						SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+#endif
 
 						break;
 					case RendererType::SW: sdlFlags = 0; break;
@@ -525,6 +558,11 @@ namespace spades {
 				SPLog("SDL video driver: %s", SDL_GetCurrentVideoDriver());
 				std::fprintf(stderr, "SDL video driver: %s\n", SDL_GetCurrentVideoDriver());
 				std::fflush(stderr);
+				// SDL enables text input when the window is created. That alone
+				// raises the Plasma on-screen keyboard before any field is used.
+				SDL_StopTextInput();
+				SPLog("SDL text input active: %s",
+				      SDL_IsTextInputActive() == SDL_TRUE ? "yes" : "no");
 
 #ifdef __APPLE__
 #elif __unix
@@ -547,11 +585,15 @@ namespace spades {
 				SDL_ShowCursor(0);
 				m_active = true;
 
+				bool rendererKeepsWindow = false;
 				{
 					Handle<client::IRenderer> renderer;
 					Handle<Disposable> windowReference;
 
 					std::tie(renderer, windowReference) = CreateRenderer(window);
+					draw::GLRenderer *pinned = dynamic_cast<draw::GLRenderer *>(renderer.GetPointerOrNull());
+					if (pinned)
+						pinned->PinView();
 
 					Handle<client::IAudioDevice> audio(CreateAudioDevice(), false);
 
@@ -565,12 +607,29 @@ namespace spades {
 #endif
 
 					RunClientLoop(renderer.GetPointerOrNull(), audio.GetPointerOrNull());
+					if (pinned)
+						pinned->UnpinView();
 
 					// `SDL_Window` and its associated resources will be inaccessible
 					// past this point. Some referencing objects might be still alive due to
 					// the indeterministic nature of AngelScript's tracing GC, so we explicitly
 					// break such references right now.
 					windowReference->Dispose();
+					// Drop script cycles that still hold this renderer while
+					// its window is alive. SDL_Quit below destroys every window.
+					asIScriptEngine *engine = ScriptManager::GetInstance()->GetEngine();
+					engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE |
+					                       asGC_DESTROY_GARBAGE);
+					SPLog("Collected script objects before window teardown");
+					if (pinned != nullptr && pinned->GetRefCount() > 1) {
+						SPLog("Renderer %p refcount %d outlives this frame loop; keeping its window",
+						      static_cast<void *>(pinned), pinned->GetRefCount());
+						rendererKeepsWindow = true;
+					}
+				}
+				if (rendererKeepsWindow) {
+					SPLog("Not calling SDL_Quit; a renderer still holds its window");
+					return;
 				}
 			} catch (...) {
 				SDL_Quit();

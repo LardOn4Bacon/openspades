@@ -97,8 +97,9 @@ namespace spades {
 			device.TexParamater(IGLDevice::Texture3D, IGLDevice::TextureWrapT, IGLDevice::Repeat);
 			device.TexParamater(IGLDevice::Texture3D, IGLDevice::TextureWrapR,
 			                    IGLDevice::ClampToEdge);
-			device.TexImage3D(IGLDevice::Texture3D, 0, IGLDevice::RG, w, h, d + 1, 0, IGLDevice::RG,
-			                  IGLDevice::FloatType, NULL);
+			// Unsized GL_RG is not a core-profile internal format.
+			device.TexImage3D(IGLDevice::Texture3D, 0, IGLDevice::RG16F, w, h, d + 1, 0,
+			                  IGLDevice::RG, IGLDevice::FloatType, NULL);
 
 			SPLog("Chunk texture allocated");
 

@@ -177,6 +177,7 @@ namespace spades {
 			dev.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::DepthComponent24, renderWidth,
 			               renderHeight, 0, IGLDevice::DepthComponent, IGLDevice::UnsignedInt,
 			               NULL);
+			dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureCompareMode, IGLDevice::None);
 			SPLog("Depth Buffer Allocated");
 			dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter, IGLDevice::Nearest);
 			dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMinFilter, IGLDevice::Nearest);
@@ -218,9 +219,13 @@ namespace spades {
 						SPLog("RGB10A2/HDR disabled");
 						SPRaise("jump to catch(...)");
 					}
-					dev.TexImage2D(
-					  IGLDevice::Texture2D, 0, useHdr ? IGLDevice::RGBA16F : IGLDevice::RGB10A2,
-					  renderWidth, renderHeight, 0, IGLDevice::RGBA, IGLDevice::UnsignedByte, NULL);
+					// UNSIGNED_BYTE is not a legal type for RGB10_A2 or RGBA16F.
+					dev.TexImage2D(IGLDevice::Texture2D, 0,
+					               useHdr ? IGLDevice::RGBA16F : IGLDevice::RGB10A2, renderWidth,
+					               renderHeight, 0, IGLDevice::RGBA,
+					               useHdr ? IGLDevice::FloatType
+					                      : IGLDevice::UnsignedInt2101010Rev,
+					               NULL);
 					SPLog("Color Buffer Allocated");
 					dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
 					                 IGLDevice::Linear);
@@ -278,8 +283,14 @@ namespace spades {
 				mirrorColorTexture = dev.GenTexture();
 				dev.BindTexture(IGLDevice::Texture2D, mirrorColorTexture);
 				SPLog("Creating Mirror texture");
-				dev.TexImage2D(IGLDevice::Texture2D, 0, fbInternalFormat, renderWidth,
-				               renderHeight, 0, IGLDevice::RGBA, IGLDevice::UnsignedByte, NULL);
+				IGLDevice::Enum mirrorType = IGLDevice::UnsignedByte;
+				if (fbInternalFormat == IGLDevice::RGB10A2)
+					mirrorType = IGLDevice::UnsignedInt2101010Rev;
+				else if (fbInternalFormat == IGLDevice::RGBA16F ||
+				         fbInternalFormat == IGLDevice::RGB16F)
+					mirrorType = IGLDevice::FloatType;
+				dev.TexImage2D(IGLDevice::Texture2D, 0, fbInternalFormat, renderWidth, renderHeight,
+				               0, IGLDevice::RGBA, mirrorType, NULL);
 
 				SPLog("Color Buffer Allocated");
 				dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
@@ -300,6 +311,8 @@ namespace spades {
 				dev.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::DepthComponent24, renderWidth,
 				               renderHeight, 0, IGLDevice::DepthComponent, IGLDevice::UnsignedInt,
 				               NULL);
+				dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureCompareMode,
+				                 IGLDevice::None);
 
 				SPLog("Depth Buffer Allocated");
 				dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
@@ -353,9 +366,18 @@ namespace spades {
 			if (renderFramebuffer) {
 				device.DeleteFramebuffer(renderFramebuffer);
 			}
-			if (renderColorTexture) {
+			// renderColorTexture is also buffers[0]. Deleting it here and again
+			// in the pool loop frees the name, lets the next GenTexture reuse
+			// it, then deletes the new texture. Delete it once, with the pool.
+			bool colorPooled = false;
+			for (const Buffer &buffer : buffers) {
+				if (buffer.texture == renderColorTexture)
+					colorPooled = true;
+			}
+			if (renderColorTexture && !colorPooled) {
 				device.DeleteTexture(renderColorTexture);
 			}
+			renderColorTexture = 0;
 			if (renderDepthTexture) {
 				device.DeleteTexture(renderDepthTexture);
 			}
@@ -634,10 +656,17 @@ namespace spades {
 			// no buffer is free!
 			IGLDevice::Enum ifmt = iFormat;
 
+			IGLDevice::Enum uploadFormat = IGLDevice::RGBA;
+			IGLDevice::Enum uploadType = IGLDevice::UnsignedByte;
+			if (ifmt == IGLDevice::RGB10A2)
+				uploadType = IGLDevice::UnsignedInt2101010Rev;
+			else if (ifmt == IGLDevice::RGBA16F || ifmt == IGLDevice::RGB16F ||
+			         ifmt == IGLDevice::RG16F || ifmt == IGLDevice::R16F)
+				uploadType = IGLDevice::FloatType;
 			IGLDevice::UInteger tex = device.GenTexture();
 			device.BindTexture(IGLDevice::Texture2D, tex);
-			device.TexImage2D(IGLDevice::Texture2D, 0, ifmt, w, h, 0, IGLDevice::Red,
-			                  IGLDevice::UnsignedByte, NULL);
+			device.TexImage2D(IGLDevice::Texture2D, 0, ifmt, w, h, 0, uploadFormat, uploadType,
+			                  NULL);
 			SPLog("Texture allocated.");
 			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
 			                    IGLDevice::Linear);

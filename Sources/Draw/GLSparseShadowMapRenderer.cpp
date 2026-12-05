@@ -49,8 +49,9 @@ namespace spades {
 
 			colorTexture = device.GenTexture();
 			device.BindTexture(IGLDevice::Texture2D, colorTexture);
-			device.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::RGB, textureSize, textureSize, 0,
-			                  IGLDevice::RGB, IGLDevice::UnsignedByte, NULL);
+			// Unsized GL_RGB is not color-renderable in a core profile.
+			device.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::RGBA8, textureSize, textureSize, 0,
+			                  IGLDevice::RGBA, IGLDevice::UnsignedByte, NULL);
 			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
 			                    IGLDevice::Linear);
 			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMinFilter,
@@ -65,6 +66,8 @@ namespace spades {
 			device.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::DepthComponent24, textureSize,
 			                  textureSize, 0, IGLDevice::DepthComponent, IGLDevice::UnsignedInt,
 			                  NULL);
+			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureCompareMode,
+			                    IGLDevice::None);
 			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
 			                    IGLDevice::Linear);
 			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMinFilter,
@@ -93,6 +96,10 @@ namespace spades {
 			                            IGLDevice::Texture2D, colorTexture, 0);
 			device.FramebufferTexture2D(IGLDevice::Framebuffer, IGLDevice::DepthAttachment,
 			                            IGLDevice::Texture2D, texture, 0);
+			IGLDevice::Enum status = device.CheckFramebufferStatus(IGLDevice::Framebuffer);
+			if (status != IGLDevice::FramebufferComplete) {
+				SPRaise("Shadow framebuffer is incomplete (%d)", (int)status);
+			}
 
 			device.BindFramebuffer(IGLDevice::Framebuffer, 0);
 		}
@@ -245,6 +252,9 @@ namespace spades {
 
 			BuildMatrix(nearDist, farDist);
 
+			device.BindTexture(IGLDevice::Texture2D, texture);
+			device.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureCompareMode,
+			                    IGLDevice::None);
 			device.BindFramebuffer(IGLDevice::Framebuffer, framebuffer);
 			device.Viewport(0, 0, textureSize, textureSize);
 			device.ClearDepth(1.f);

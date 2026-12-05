@@ -95,6 +95,8 @@ namespace spades {
 
 			// TODO: get rid of these abominations called raw pointers
 			std::unique_ptr<IGLShadowMapRenderer> shadowMapRenderer;
+			bool resourcesAlive = true;
+			int viewPins = 0;
 			GLMapShadowRenderer *mapShadowRenderer;
 			GLMapRenderer *mapRenderer;
 			GLImageRenderer *imageRenderer;
@@ -156,9 +158,18 @@ namespace spades {
 
 		protected:
 			~GLRenderer();
+			bool AllowDestroy() const override { return viewPins == 0; }
 
 		public:
 			GLRenderer(Handle<IGLDevice> glDevice);
+
+			// SDLRunner holds this for the whole frame loop. A late Release
+			// from the startup screen's script cannot delete the menu renderer.
+			void PinView() { ++viewPins; }
+			void UnpinView() {
+				if (viewPins > 0)
+					--viewPins;
+			}
 
 			void Init() override;
 			void Shutdown() override;

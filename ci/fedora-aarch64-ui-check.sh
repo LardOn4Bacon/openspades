@@ -6,6 +6,22 @@
 # SquareFontBig.png exists. It is not copied into the uploaded archive.
 set -euo pipefail
 
+forbid_stale_images() {
+	local log=$1 msg=$2 name=$3
+	if grep -F 'deleted while the image is still alive' "$log" "$msg"; then
+		echo "$name deleted a texture that a live image still held." >&2
+		exit 1
+	fi
+	if grep -F 'Skipping bind' "$log" "$msg"; then
+		echo "$name skipped a bind because a texture was already gone." >&2
+		exit 1
+	fi
+	if grep -F 'Attempted to use an invalid image' "$log" "$msg"; then
+		echo "$name drew an image whose texture was deleted." >&2
+		exit 1
+	fi
+}
+
 if [ "$(uname -m)" != "aarch64" ]; then
 	echo "This script must run on aarch64 (got $(uname -m))." >&2
 	exit 1
@@ -46,10 +62,15 @@ run_ui() {
 	# driver accepts the defaults.
 	# The main screen opens OpenAL. This container has no sound device, so
 	# the null driver keeps the frame loop and the GC running.
-	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\n' \
 		"$renderer" >"$home/openspades/Resources/SPConfig.cfg"
 
 	log="/tmp/openspades-ui-$name.txt"
+	if [ "$name" = gl ]; then
+		export OPENSPADES_RECREATE_RENDERER=1
+	else
+		unset OPENSPADES_RECREATE_RENDERER
+	fi
 	set +e
 	# ./Resources is resolved from the working directory.
 	cd "$root"
@@ -61,7 +82,7 @@ run_ui() {
 		GALLIUM_DRIVER=llvmpipe \
 		OPENSPADES_SKIP_STARTUP=1 \
 		OPENSPADES_FORCE_GC=1 \
-		timeout 25 "$root/bin/openspades" >"$log" 2>&1
+		timeout -k 10 25 "$root/bin/openspades" >"$log" 2>&1
 	code=$?
 	set -e
 	echo "=== $name renderer exit $code ==="
@@ -83,20 +104,209 @@ run_ui() {
 		echo "$name run did not finish a GC cycle." >&2
 		exit 1
 	fi
+	if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
+		grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+		grep -F 'Error while compiling a shader' "$log" "$msg" ||
+		grep -F 'Error while linking a program' "$log" "$msg" ||
+		grep -F 'is not a program object' "$log" "$msg"; then
+		echo "$name run produced a GL error or an incomplete framebuffer." >&2
+		exit 1
+	fi
+	if [ "$name" = gl ] && ! grep -F 'Test recreate renderer' "$log" "$msg"; then
+		echo "gl run did not recreate the renderer." >&2
+		exit 1
+	fi
 	if ! grep -F 'Starting Client Loop' "$log"; then
 		echo "$name run did not reach the client frame loop." >&2
+		exit 1
+	fi
+	if grep -F 'SDL text input active: yes' "$log" "$msg"; then
+		echo "$name run turned on SDL text input with no field activated." >&2
+		exit 1
+	fi
+	if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
+		echo "$name run did not record SDL text input as inactive." >&2
 		exit 1
 	fi
 	if [ "$code" -ne 124 ]; then
 		echo "$name run left the frame loop (exit $code)." >&2
 		exit 1
 	fi
+	forbid_stale_images "$log" "$msg" "$name"
 	echo "$name renderer stayed in the frame loop."
 }
 
 run_ui gl gl
 run_ui sw sw
 echo "Xvfb UI check passed for gl and sw."
+
+# The device crash was gamepad confirm on a server row: connect clears the
+# title map, then the main screen calls EndScene. OPENSPADES_CLEAR_MAP drops
+# the map while the title script is still drawing. OPENSPADES_CONNECT_AFTER
+# then connects from that screen, the same order as the confirm path.
+home=/tmp/ui-menu-connect
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-menu-connect.txt
+set +e
+cd "$root"
+xvfb-run -a -s '-screen 0 1280x720x24' \
+	env XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_FORCE_GC=1 \
+	OPENSPADES_CLEAR_MAP=1 \
+	OPENSPADES_CONNECT_AFTER=127.0.0.1:32887 \
+	timeout -k 10 20 "$root/bin/openspades" >"$log" 2>&1
+code=$?
+set -e
+echo "=== menu-connect exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== menu-connect SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "menu-connect run died on a signal." >&2
+	exit 1
+fi
+if grep -F 'Unhandled exception' "$log" || { [ -f "$msg" ] && grep -F 'Unhandled exception' "$msg"; }; then
+	echo "menu-connect run hit an unhandled exception." >&2
+	exit 1
+fi
+if ! grep -F 'Starting main screen' "$log" "$msg"; then
+	echo "menu-connect run did not reach the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'Test clear map before title EndScene' "$log" "$msg"; then
+	echo "menu-connect run did not clear the title map." >&2
+	exit 1
+fi
+if ! grep -F 'EndScene with no map' "$log" "$msg"; then
+	echo "menu-connect run did not take the empty-map EndScene path." >&2
+	exit 1
+fi
+if ! grep -F 'Test connect from main screen' "$log" "$msg"; then
+	echo "menu-connect run did not connect from the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'Connecting to ' "$log" "$msg"; then
+	echo "menu-connect run did not start a connection." >&2
+	exit 1
+fi
+if ! grep -F 'GC cycle finished' "$log" "$msg"; then
+	echo "menu-connect run did not finish a GC cycle." >&2
+	exit 1
+fi
+if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
+	echo "menu-connect run failed (exit $code)." >&2
+	exit 1
+fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg"; then
+	echo "menu-connect run produced a GL error or an incomplete framebuffer." >&2
+	exit 1
+fi
+if grep -F 'SDL text input active: yes' "$log" "$msg"; then
+	echo "menu-connect run turned on SDL text input with no field activated." >&2
+	exit 1
+fi
+if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
+	echo "menu-connect run did not record SDL text input as inactive." >&2
+	exit 1
+fi
+forbid_stale_images "$log" "$msg" "menu-connect"
+echo "Menu connect UI check passed."
+
+# Main screen, then a client whose map is delayed so the connect splash
+# draws for several frames. During those frames a second renderer is
+# finalized and an image binds a texture that was just deleted. The world
+# then loads, the client returns to the main screen, and that happens twice.
+home=/tmp/ui-joincycle
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-joincycle.txt
+set +e
+cd "$root"
+xvfb-run -a -s '-screen 0 1280x720x24' \
+	env XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_MAP_DELAY=32886 \
+	OPENSPADES_CONNECT_AFTER=127.0.0.1:32886 \
+	timeout -k 10 120 "$root/bin/openspades" >"$log" 2>&1
+code=$?
+set -e
+echo "=== join-cycle exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== join-cycle SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+count_log() {
+	{ grep -c -F -e "$1" "$log" "$msg" || true; } | awk -F: '{s+=$NF} END {print s+0}'
+}
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "join-cycle run died on a signal." >&2
+	exit 1
+fi
+if grep -F 'Unhandled exception' "$log" || { [ -f "$msg" ] && grep -F 'Unhandled exception' "$msg"; }; then
+	echo "join-cycle run hit an unhandled exception." >&2
+	exit 1
+fi
+if grep -F 'Error while running a game client' "$log" "$msg"; then
+	echo "join-cycle run failed inside the client." >&2
+	exit 1
+fi
+if [ "$(count_log 'Draw2DWithoutWorld frame 5')" -lt 2 ]; then
+	echo "join-cycle run did not draw five connect-splash frames twice." >&2
+	exit 1
+fi
+if [ "$(count_log 'Foreign context renderer dropped')" -lt 1 ]; then
+	echo "join-cycle run did not drop a foreign GL context." >&2
+	exit 1
+fi
+if [ "$(count_log 'Offline world ready')" -lt 2 ]; then
+	echo "join-cycle run did not reach a world twice." >&2
+	exit 1
+fi
+if [ "$(count_log 'Main screen after disconnect')" -lt 2 ]; then
+	echo "join-cycle run did not return to the main screen twice." >&2
+	exit 1
+fi
+if ! grep -F 'Join cycle test passed' "$log" "$msg"; then
+	echo "join-cycle run did not finish both cycles (exit $code)." >&2
+	exit 1
+fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg"; then
+	echo "join-cycle run produced a GL error or an incomplete framebuffer." >&2
+	exit 1
+fi
+forbid_stale_images "$log" "$msg" "join-cycle"
+echo "Join cycle UI check passed."
 
 # A connect is where the device GC crash happened: ConsoleScreen::AddLine
 # runs while the client still holds the renderer. Nothing is listening on
@@ -107,7 +317,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 1\nr_water: 2\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-connect.txt
 set +e
@@ -120,7 +330,8 @@ xvfb-run -a -s '-screen 0 1280x720x24' \
 	GALLIUM_DRIVER=llvmpipe \
 	OPENSPADES_SKIP_STARTUP=1 \
 	OPENSPADES_FORCE_GC=1 \
-	timeout 40 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
+	OPENSPADES_LOAD_MAP=Maps/Title.vxl \
+	timeout -k 10 40 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
 code=$?
 set -e
 echo "=== connect renderer exit $code ==="
@@ -138,6 +349,34 @@ if ! grep -F 'Connecting to ' "$log" "$msg"; then
 	echo "connect run did not start a connection." >&2
 	exit 1
 fi
+if ! grep -F 'Test map loaded' "$log" "$msg"; then
+	echo "connect run did not load a map." >&2
+	exit 1
+fi
+if ! grep -F 'Creating Ray-traced Ambient Occlusion Renderer' "$log" "$msg"; then
+	echo "connect run did not build the ambient occlusion renderer." >&2
+	exit 1
+fi
+if ! grep -F 'Creating Relective Shadow Maps Renderer' "$log" "$msg"; then
+	echo "connect run did not build the radiosity renderer." >&2
+	exit 1
+fi
+# Nothing is listening, so the client throws "Disconnected: Unknown Reason"
+# after the map has been drawn. A GL failure while building or drawing that
+# map is the regression.
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'GL error Out of Memory' "$log" "$msg" ||
+	grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg"; then
+	echo "connect run hit a GL error while drawing the loaded map." >&2
+	exit 1
+fi
+if grep -F 'Disabling r_radiosity' "$log" "$msg" || grep -F 'Disabling water' "$log" "$msg"; then
+	echo "connect run had to disable a renderer while loading the map." >&2
+	exit 1
+fi
 if ! grep -F 'GC cycle finished' "$log" "$msg"; then
 	echo "connect run did not finish a GC cycle." >&2
 	exit 1
@@ -146,7 +385,78 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
 	echo "connect run failed (exit $code)." >&2
 	exit 1
 fi
+forbid_stale_images "$log" "$msg" "connect"
 echo "Connect UI check passed."
+
+# A real client world: one player, the map, models, the HUD, the limbo menu,
+# the scoreboard, the minimap, and fonts. The frame is read back and rejected
+# when it is the white screen the device showed.
+home=/tmp/ui-world
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 0\nr_water: 1\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 1\nr_modelShadows: 1\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-world.txt
+set +e
+cd "$root"
+xvfb-run -a -s '-screen 0 1280x720x24' \
+	env XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_OFFLINE_WORLD=1 \
+	OPENSPADES_LOAD_MAP=Maps/Title.vxl \
+	timeout -k 10 90 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
+code=$?
+set -e
+echo "=== world renderer exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== world SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "world run died on a signal." >&2
+	exit 1
+fi
+if ! grep -F 'Offline world ready' "$log" "$msg"; then
+	echo "world run did not build an offline world." >&2
+	exit 1
+fi
+if ! grep -F -e '------ World Loaded ------' "$log" "$msg"; then
+	echo "world run did not load the world." >&2
+	exit 1
+fi
+if ! grep -F 'Gfx/Limbo/BigMenuItem.png' "$log" "$msg"; then
+	echo "world run did not draw the limbo menu." >&2
+	exit 1
+fi
+if ! grep -F 'In-game frame accepted' "$log" "$msg"; then
+	echo "world run did not accept the in-game frame." >&2
+	exit 1
+fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'GL error Out of Memory' "$log" "$msg" ||
+	grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg" ||
+	grep -F 'In-game frame is mostly white' "$log" "$msg" ||
+	grep -F 'TexSubImage2D out of range' "$log" "$msg"; then
+	echo "world run hit a GL error, a shader error, or a white frame." >&2
+	exit 1
+fi
+if [ "$code" -ne 124 ] && [ "$code" -ne 137 ] && [ "$code" -ne 0 ]; then
+	echo "world run failed (exit $code)." >&2
+	exit 1
+fi
+forbid_stale_images "$log" "$msg" "world"
+echo "In-game world UI check passed."
 
 # Headless Weston gives SDL a real Wayland socket and an EGL context, so
 # glewInit takes the no-GLX path that the Pocket hits.
@@ -179,7 +489,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-wayland.txt
 set +e
@@ -193,10 +503,9 @@ env XDG_RUNTIME_DIR="$runtime" \
 	GALLIUM_DRIVER=llvmpipe \
 	OPENSPADES_SKIP_STARTUP=1 \
 	OPENSPADES_FORCE_GC=1 \
-	timeout 25 "$root/bin/openspades" >"$log" 2>&1
+	timeout -k 10 25 "$root/bin/openspades" >"$log" 2>&1
 code=$?
 set -e
-kill "$weston_pid" >/dev/null 2>&1 || true
 echo "=== wayland renderer exit $code ==="
 cat "$log"
 echo "=== wayland SystemMessages.log ==="
@@ -236,4 +545,107 @@ if [ "$code" -ne 124 ]; then
 	echo "Wayland run left the frame loop (exit $code)." >&2
 	exit 1
 fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg" ||
+	grep -F 'framebuffer is incomplete' "$log" "$msg" ||
+	grep -F 'Error while compiling a shader' "$log" "$msg" ||
+	grep -F 'Error while linking a program' "$log" "$msg" ||
+	grep -F 'is not a program object' "$log" "$msg"; then
+	echo "wayland run produced a GL error or an incomplete framebuffer." >&2
+	exit 1
+fi
+if grep -F 'SDL text input active: yes' "$log" "$msg"; then
+	echo "Wayland run turned on SDL text input with no field activated." >&2
+	exit 1
+fi
+if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
+	echo "Wayland run did not record SDL text input as inactive." >&2
+	exit 1
+fi
+forbid_stale_images "$log" "$msg" "wayland"
 echo "Wayland UI check passed."
+
+# The device launches via openspades.sh, shows the startup window, then the
+# main screen. That second context is where a leftover startup renderer used
+# to delete the menu's textures. Do not set OPENSPADES_SKIP_STARTUP.
+home=/tmp/ui-launcher
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 1\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-launcher.txt
+set +e
+cd "$root"
+env XDG_RUNTIME_DIR="$runtime" \
+	WAYLAND_DISPLAY=wayland-0 \
+	XDG_DATA_HOME="$home" \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_FULLSCREEN=0 \
+	OPENSPADES_WIDTH=1280 \
+	OPENSPADES_HEIGHT=720 \
+	OPENSPADES_AUTO_START=1 \
+	OPENSPADES_MAP_DELAY=32886 \
+	OPENSPADES_CONNECT_AFTER=127.0.0.1:32886 \
+	timeout -k 10 180 "$root/openspades.sh" >"$log" 2>&1
+code=$?
+set -e
+kill "$weston_pid" >/dev/null 2>&1 || true
+echo "=== launcher exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== launcher SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "launcher run died on a signal." >&2
+	exit 1
+fi
+if grep -F 'SDL_GL_MakeCurrent failed' "$log" "$msg"; then
+	echo "launcher run failed to bind a renderer's own context." >&2
+	exit 1
+fi
+if grep -F 'Unhandled exception' "$log" "$msg" || grep -F 'Error while running a game client' "$log" "$msg"; then
+	echo "launcher run hit a script exception." >&2
+	exit 1
+fi
+if ! grep -F 'Starting startup window' "$log" "$msg"; then
+	echo "launcher run did not show the startup window." >&2
+	exit 1
+fi
+if ! grep -F 'Auto-starting past the startup window' "$log" "$msg"; then
+	echo "launcher run did not leave the startup window." >&2
+	exit 1
+fi
+if ! grep -F 'Starting main screen' "$log" "$msg"; then
+	echo "launcher run did not reach the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'Collected script objects before window teardown' "$log" "$msg"; then
+	echo "launcher run tore the window down before collecting the startup UI." >&2
+	exit 1
+fi
+if ! grep -F 'Foreign context renderer dropped' "$log" "$msg"; then
+	echo "launcher run did not exercise a second GL context." >&2
+	exit 1
+fi
+if ! grep -F 'Draw2DWithoutWorld frame 5' "$log" "$msg"; then
+	echo "launcher run did not draw a loading frame with text." >&2
+	exit 1
+fi
+if ! grep -F 'Main screen after disconnect' "$log" "$msg"; then
+	echo "launcher run did not return to the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'Join cycle test passed' "$log" "$msg"; then
+	echo "launcher run did not finish the join cycle (exit $code)." >&2
+	exit 1
+fi
+if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg"; then
+	echo "launcher run produced a GL error." >&2
+	exit 1
+fi
+forbid_stale_images "$log" "$msg" "launcher"
+echo "Launcher UI check passed."

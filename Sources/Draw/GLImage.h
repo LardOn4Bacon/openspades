@@ -54,6 +54,10 @@ namespace spades {
 			void SubImage(Bitmap *bmp, int x, int y);
 			void Invalidate();
 
+			// Called before glDeleteTextures so a recycled name cannot be bound
+			// as this image's texture.
+			static void TextureDeleted(IGLDevice *device, IGLDevice::UInteger texture);
+
 			void Update(Bitmap &bmp, int x, int y) override { SubImage(&bmp, x, y); }
 		};
 	} // namespace draw

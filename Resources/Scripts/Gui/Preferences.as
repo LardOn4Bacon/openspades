@@ -62,6 +62,8 @@ namespace spades {
                    _Tr("Preferences", "Game Options"));
             AddTab(ControlOptionsPanel(Manager, options, fontManager),
                    _Tr("Preferences", "Controls"));
+            AddTab(ControllerOptionsPanel(Manager, options, fontManager),
+                   _Tr("Preferences", "Controller"));
             AddTab(MiscOptionsPanel(Manager, options, fontManager), _Tr("Preferences", "Misc"));
 
             {
@@ -498,12 +500,133 @@ namespace spades {
         spades::ui::UIElement @CreateElement(int row) { return items[row]; }
         void RecycleElement(spades::ui::UIElement @elem) {}
     }
+
+    string PadTokenLabel(string token) {
+        if (token == "RightTrigger")
+            return "RT";
+        if (token == "LeftTrigger")
+            return "LT";
+        if (token == "LeftStick")
+            return "L3";
+        if (token == "RightStick")
+            return "R3";
+        if (token == "LeftShoulder")
+            return "LB";
+        if (token == "RightShoulder")
+            return "RB";
+        if (token == "DPadUp")
+            return "D-pad up";
+        if (token == "DPadDown")
+            return "D-pad down";
+        if (token == "DPadLeft")
+            return "D-pad left";
+        if (token == "DPadRight")
+            return "D-pad right";
+        if (token == "Paddle1")
+            return "Paddle 1";
+        if (token == "Paddle2")
+            return "Paddle 2";
+        if (token == "Paddle3")
+            return "Paddle 3";
+        if (token == "Paddle4")
+            return "Paddle 4";
+        if (token.length == 0)
+            return _Tr("Preferences", "Unbound");
+        return token;
+    }
+
+    class ConfigPadBindField : spades::ui::UIElement {
+        ConfigItem @config;
+        private bool listening = false;
+        spades::ui::EventHandler @Bound;
+
+        ConfigPadBindField(spades::ui::UIManager @manager, string configName) {
+            super(manager);
+            @config = ConfigItem(configName);
+            IsMouseInteractive = true;
+            GamepadFocusable = true;
+        }
+
+        string Token {
+            get { return config.StringValue; }
+        }
+
+        bool GamepadActivate() {
+            listening = true;
+            AcceptsFocus = true;
+            @Manager.ActiveElement = this;
+            SetPadBindCapture(true);
+            return true;
+        }
+
+        void StopListen() {
+            listening = false;
+            SetPadBindCapture(false);
+            AcceptsFocus = false;
+            if (Manager.ActiveElement is this)
+                @Manager.ActiveElement = null;
+        }
+
+        void RemoveToken(string token) {
+            if (token.length == 0)
+                return;
+            array<string> @parts = SplitPlayerNamePresets(config.StringValue);
+            string next = "";
+            for (uint i = 0; i < parts.length; i++) {
+                if (parts[i] == token)
+                    continue;
+                if (next.length > 0)
+                    next += ",";
+                next += parts[i];
+            }
+            if (next != config.StringValue)
+                config = next;
+        }
+
+        void KeyDown(string key) {
+            if (not listening) {
+                UIElement::KeyDown(key);
+                return;
+            }
+            if (key == "Escape") {
+                StopListen();
+                return;
+            }
+            if (key.length > 7 and key.substr(0, 7) == "PadBtn:") {
+                config = key.substr(7);
+                if (Bound !is null)
+                    Bound(this);
+                StopListen();
+            }
+        }
+
+        void MouseDown(spades::ui::MouseButton button, Vector2 clientPosition) {
+            if (button == spades::ui::MouseButton::LeftMouseButton)
+                GamepadActivate();
+        }
+
+        void Render() {
+            Renderer @renderer = Manager.Renderer;
+            Vector2 pos = ScreenPosition;
+            Vector2 size = Size;
+            Image @img = renderer.RegisterImage("Gfx/White.tga");
+            renderer.ColorNP = Vector4(0.f, 0.f, 0.f, listening ? 0.35f : 0.12f);
+            renderer.DrawImage(img, AABB2(pos.x, pos.y, size.x, size.y));
+            string text = listening ? _Tr("Preferences", "Press a button. Start cancels.")
+                                    : PadTokenLabel(config.StringValue);
+            if (not listening and config.StringValue.findFirst(",") >= 0)
+                text = config.StringValue;
+            Font.Draw(text, pos + Vector2(6.f, 6.f), 1.f, Vector4(1, 1, 1, 1));
+        }
+    }
+
     class StandardPreferenceLayouter {
         spades::ui::UIElement @Parent;
         private float FieldX = 250.f;
         private float FieldWidth = 310.f;
         private spades::ui::UIElement @[] items;
         private ConfigHotKeyField @[] hotkeyItems;
+        private ConfigPadBindField @[] padItems;
         private FontManager @fontManager;
 
         StandardPreferenceLayouter(spades::ui::UIElement @parent, FontManager @fontManager) {
@@ -611,6 +734,42 @@ namespace spades {
 
             @field.KeyBound = spades::ui::EventHandler(OnKeyBound);
             hotkeyItems.insertLast(field);
+        }
+
+        void AddPadControl(string caption, string configName) {
+            spades::ui::UIElement @container = CreateItem();
+
+            spades::ui::Label label(Parent.Manager);
+            label.Text = caption;
+            label.Alignment = Vector2(0.f, 0.5f);
+            label.Bounds = AABB2(10.f, 0.f, 240.f, 32.f);
+            container.AddChild(label);
+
+            ConfigPadBindField field(Parent.Manager, configName);
+            field.Bounds = AABB2(FieldX, 1.f, FieldWidth, 30.f);
+            @field.Bound = spades::ui::EventHandler(this.OnPadBound);
+            container.AddChild(field);
+            padItems.insertLast(field);
+        }
+
+        void AddCallbackButton(string caption, spades::ui::EventHandler @handler) {
+            spades::ui::UIElement @container = CreateItem();
+            spades::ui::Button button(Parent.Manager);
+            button.Caption = caption;
+            button.Bounds = AABB2(FieldX, 1.f, FieldWidth, 30.f);
+            @button.Activated = handler;
+            container.AddChild(button);
+        }
+
+        private void OnPadBound(spades::ui::UIElement @sender) {
+            ConfigPadBindField @bound = cast<ConfigPadBindField>(sender);
+            if (bound is null)
+                return;
+            string token = bound.Token;
+            for (uint i = 0; i < padItems.length; i++) {
+                if (padItems[i] !is bound)
+                    padItems[i].RemoveToken(token);
+            }
         }
 
         void AddChoiceField(string caption, string configName, array<string> labels,
@@ -804,6 +963,118 @@ namespace spades {
         private void OnEnableClicked(spades::ui::UIElement @) {
             cl_showStartupWindow.IntValue = 1;
             UpdateState();
+        }
+    }
+
+    class ControllerTestView : spades::ui::UIElement {
+        spades::ui::EventHandler @Closed;
+        private string body;
+
+        ControllerTestView(spades::ui::UIManager @manager) {
+            super(manager);
+            spades::ui::Button back(manager);
+            back.Caption = _Tr("Preferences", "Back");
+            back.Bounds = AABB2(40.f, 40.f, 160.f, 30.f);
+            @back.Activated = spades::ui::EventHandler(this.OnBack);
+            AddChild(back);
+        }
+
+        void OnBack(spades::ui::UIElement @) { RequestClose(); }
+
+        void RequestClose() {
+            if (Closed !is null)
+                Closed(this);
+        }
+
+        void HotKey(string key) {
+            if (key == "Escape")
+                RequestClose();
+            else
+                UIElement::HotKey(key);
+        }
+
+        void Render() {
+            body = GetPadDebugText();
+            Renderer @renderer = Manager.Renderer;
+            Image @img = renderer.RegisterImage("Gfx/White.tga");
+            renderer.ColorNP = Vector4(0.f, 0.f, 0.f, 0.82f);
+            renderer.DrawImage(img, ScreenBounds);
+            Font @font = Font;
+            font.Draw("Controller test. Press every button, including the rear paddles.",
+                      ScreenPosition + Vector2(40.f, 90.f), 1.f, Vector4(1, 1, 1, 1));
+            font.Draw("B or Start leaves this screen. The same lines are in SystemMessages.log.",
+                      ScreenPosition + Vector2(40.f, 114.f), 1.f, Vector4(1, 1, 1, 0.8));
+            float y = 160.f;
+            string rest = body;
+            while (rest.length > 0 and y < Size.y - 20.f) {
+                int nl = rest.findFirst("\n");
+                string line = nl < 0 ? rest : rest.substr(0, uint(nl));
+                font.Draw(line, ScreenPosition + Vector2(40.f, y), 1.f, Vector4(1, 0.9, 0.4, 1));
+                y += 22.f;
+                if (nl < 0)
+                    break;
+                rest = rest.substr(uint(nl + 1));
+            }
+            UIElement::Render();
+        }
+    }
+
+    class ControllerOptionsPanel : spades::ui::UIElement {
+        private ControllerTestView @testView;
+
+        ControllerOptionsPanel(spades::ui::UIManager @manager, PreferenceViewOptions @options,
+                               FontManager @fontManager) {
+            super(manager);
+            StandardPreferenceLayouter layouter(this, fontManager);
+            layouter.AddHeading(_Tr("Preferences", "Sticks"));
+            layouter.AddSliderField(_Tr("Preferences", "Look sensitivity"), "cg_gamepadSensitivity",
+                                    0.2, 3.0, 0.1, ConfigNumberFormatter(1, "x"));
+            layouter.AddSliderField(_Tr("Preferences", "Deadzone"), "cg_gamepadDeadzone", 0.0, 0.5,
+                                    0.01, ConfigNumberFormatter(2, ""));
+            layouter.AddSliderField(_Tr("Preferences", "Look curve"), "cg_gamepadAimExponent", 1.0,
+                                    3.0, 0.1, ConfigNumberFormatter(1, ""));
+            layouter.AddToggleField(_Tr("Preferences", "Swap sticks"), "cg_gamepadSwapSticks");
+            layouter.AddHeading(_Tr("Preferences", "Buttons"));
+            layouter.AddPadControl(_Tr("Preferences", "Fire"), "cg_padAttack");
+            layouter.AddPadControl(_Tr("Preferences", "Aim down sights"), "cg_padAltAttack");
+            layouter.AddPadControl(_Tr("Preferences", "Jump"), "cg_padJump");
+            layouter.AddPadControl(_Tr("Preferences", "Crouch"), "cg_padCrouch");
+            layouter.AddPadControl(_Tr("Preferences", "Sprint"), "cg_padSprint");
+            layouter.AddPadControl(_Tr("Preferences", "Reload"), "cg_padReload");
+            layouter.AddPadControl(_Tr("Preferences", "Next tool"), "cg_padToolNext");
+            layouter.AddPadControl(_Tr("Preferences", "Previous tool"), "cg_padToolPrev");
+            layouter.AddPadControl(_Tr("Preferences", "Spade / melee"), "cg_padToolSpade");
+            layouter.AddPadControl(_Tr("Preferences", "Block"), "cg_padToolBlock");
+            layouter.AddPadControl(_Tr("Preferences", "Weapon"), "cg_padToolWeapon");
+            layouter.AddPadControl(_Tr("Preferences", "Grenade"), "cg_padToolGrenade");
+            layouter.AddPadControl(_Tr("Preferences", "Color previous"), "cg_padPalettePrev");
+            layouter.AddPadControl(_Tr("Preferences", "Color next"), "cg_padPaletteNext");
+            layouter.AddPadControl(_Tr("Preferences", "Color left"), "cg_padPaletteLeft");
+            layouter.AddPadControl(_Tr("Preferences", "Color right"), "cg_padPaletteRight");
+            layouter.AddPadControl(_Tr("Preferences", "Team / weapon"), "cg_padLimbo");
+            layouter.AddPadControl(_Tr("Preferences", "Scoreboard"), "cg_padScoreboard");
+            layouter.AddPadControl(_Tr("Preferences", "Menu"), "cg_padMenu");
+            layouter.AddPadControl(_Tr("Preferences", "Show FPS"), "cg_padToggleStats");
+            layouter.AddCallbackButton(_Tr("Preferences", "Controller Test"),
+                                       spades::ui::EventHandler(this.OpenTest));
+            layouter.FinishLayout();
+        }
+
+        void OpenTest(spades::ui::UIElement @) {
+            ControllerTestView view(Manager);
+            view.Bounds = Parent.Bounds;
+            @view.Closed = spades::ui::EventHandler(this.CloseTest);
+            @testView = view;
+            Parent.Enable = false;
+            Parent.AddChild(view);
+        }
+
+        void CloseTest(spades::ui::UIElement @) {
+            Parent.Enable = true;
+            if (testView !is null) {
+                Parent.RemoveChild(testView);
+                @testView = null;
+            }
         }
     }
 }

@@ -65,6 +65,9 @@ namespace spades {
 #endif
 	protected:
 		virtual ~RefCountedObject();
+		// Last Release deletes the object. A renderer the screen still
+		// draws with can refuse that and keep the last reference.
+		virtual bool AllowDestroy() const { return true; }
 
 	public:
 		RefCountedObject();
@@ -73,6 +76,7 @@ namespace spades {
 
 		void AddRef();
 		void Release();
+		int GetRefCount() const { return refCount.load(); }
 	};
 
 	/**

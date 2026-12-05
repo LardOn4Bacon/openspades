@@ -50,6 +50,8 @@ namespace spades {
             Vector2 TextOrigin = Vector2(0.f, 0.f);
             float TextScale = 1.f;
 
+            private bool systemTextInput = false;
+
             FieldBase(UIManager @manager) {
                 super(manager);
                 IsMouseInteractive = true;
@@ -268,7 +270,18 @@ namespace spades {
                 OnChanged();
             }
 
+            bool WantsSystemTextInput {
+                get {
+                    if (not IsFocused)
+                        systemTextInput = false;
+                    return systemTextInput;
+                }
+            }
+
+            void ArmSystemTextInput() { systemTextInput = true; }
+
             bool GamepadActivate() {
+                ArmSystemTextInput();
                 @Manager.ActiveElement = this;
                 return true;
             }
@@ -350,6 +363,7 @@ namespace spades {
                 if (button != spades::ui::MouseButton::LeftMouseButton) {
                     return;
                 }
+                ArmSystemTextInput();
                 Dragging = true;
                 if (Manager.IsShiftPressed) {
                     MouseMove(clientPosition);

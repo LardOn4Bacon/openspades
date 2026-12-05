@@ -141,9 +141,14 @@ namespace spades {
 				historyBuffer.valid = true;
 
 				SPLog("Creating a history buffer");
+				IGLDevice::Enum historyType = IGLDevice::UnsignedByte;
+				if (internalFormat == IGLDevice::RGB10A2)
+					historyType = IGLDevice::UnsignedInt2101010Rev;
+				else if (internalFormat == IGLDevice::RGBA16F ||
+				         internalFormat == IGLDevice::RGB16F)
+					historyType = IGLDevice::FloatType;
 				dev.TexImage2D(IGLDevice::Texture2D, 0, internalFormat, historyBuffer.width,
-				               historyBuffer.height, 0, IGLDevice::RGBA, IGLDevice::UnsignedByte,
-				               NULL);
+				               historyBuffer.height, 0, IGLDevice::RGBA, historyType, NULL);
 				SPLog("History buffer allocated");
 				dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter,
 				                 IGLDevice::Linear);

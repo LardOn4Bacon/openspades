@@ -69,7 +69,10 @@ namespace spades {
 
         private void OnFieldChanged(spades::ui::UIElement @sender) {}
 
-        void FocusField() { @Manager.ActiveElement = field; }
+        void FocusField() {
+            @Manager.ActiveElement = field;
+            field.ArmSystemTextInput();
+        }
 
         void AddLine(string line) { viewer.AddLine(line, true); }
 

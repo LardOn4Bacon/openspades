@@ -177,6 +177,7 @@ namespace spades {
 				RGB16F,
 				RGBA16F,
 				R16F,
+				RG16F,
 				RGB5,
 				RGB5A1,
 				RGB8,
@@ -408,10 +409,19 @@ namespace spades {
 			virtual void ReadPixels(Integer x, Integer y, Sizei width, Sizei height, Enum format,
 			                        Enum type, void *data) = 0;
 
+			virtual bool IsCoreProfile() const { return false; }
+
 			virtual Integer ScreenWidth() = 0;
 			virtual Integer ScreenHeight() = 0;
 
 			virtual void Swap() = 0;
+
+			// GL names are per context. A renderer torn down while another
+			// context is current must bind its own context before deleting.
+			// False means the owning window is already gone: callers must not
+			// issue GL commands, because they would hit the current context.
+			virtual bool BeginContext() { return true; }
+			virtual void EndContext() {}
 		};
 	} // namespace draw
 } // namespace spades

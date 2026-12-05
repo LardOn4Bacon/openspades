@@ -30,7 +30,7 @@ namespace spades {
             @this.ui = ui;
             @this.helper = ui.helper;
 
-            float winW = 180.f, winH = 32.f * 4.f - 2.f;
+            float winW = 180.f, winH = 32.f * 6.f - 2.f;
             float winX = (Manager.Renderer.ScreenWidth - winW) * 0.5f;
             float winY = (Manager.Renderer.ScreenHeight - winH) * 0.5f;
 
@@ -72,10 +72,40 @@ namespace spades {
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Disconnect");
-                button.Bounds = AABB2(winX, winY + 96.f, winW, 30.f);
+                button.Bounds = AABB2(winX, winY + 160.f, winW, 30.f);
                 @button.Activated = spades::ui::EventHandler(this.OnDisconnect);
                 AddChild(button);
             }
+            {
+                spades::ui::Button button(Manager);
+                button.Caption = _Tr("Client", "Show FPS");
+                button.Bounds = AABB2(winX, winY + 96.f, winW, 30.f);
+                @button.Activated = spades::ui::EventHandler(this.OnToggleStats);
+                AddChild(button);
+            }
+            {
+                spades::ui::Button button(Manager);
+                button.Caption = _Tr("Client", "Controller Test");
+                button.Bounds = AABB2(winX, winY + 128.f, winW, 30.f);
+                @button.Activated = spades::ui::EventHandler(this.OnControllerTest);
+                AddChild(button);
+            }
+        }
+
+        private void OnToggleStats(spades::ui::UIElement @) {
+            ConfigItem stats("cg_stats", "0");
+            stats = stats.IntValue == 0 ? 1 : 0;
+        }
+
+        private void OnControllerTest(spades::ui::UIElement @) {
+            ControllerTestView view(Manager);
+            view.Bounds = ui.manager.RootElement.Bounds;
+            @view.Closed = spades::ui::EventHandler(this.OnControllerTestClosed);
+            @ui.ActiveUI = view;
+        }
+
+        private void OnControllerTestClosed(spades::ui::UIElement @) {
+            @ui.ActiveUI = ui.clientMenu;
         }
 
         private void OnBackToGame(spades::ui::UIElement @sender) { @ui.ActiveUI = null; }

@@ -26,7 +26,7 @@
 
 namespace spades {
 	namespace draw {
-		GLShader::GLShader(IGLDevice &dev, Type type) : device(dev), compiled(false) {
+		GLShader::GLShader(IGLDevice &dev, Type type) : device(dev), compiled(false), shaderType(type) {
 			SPADES_MARK_FUNCTION();
 
 			switch (type) {
@@ -53,10 +53,61 @@ namespace spades {
 
 			std::vector<const char *> srcs;
 			std::vector<int> lens;
+			std::string rewritten;
 
-			for (size_t i = 0; i < sources.size(); i++) {
-				srcs.push_back(sources[i].c_str());
-				lens.push_back(static_cast<int>(sources[i].size()));
+			// The game's shaders are GLSL 1.20. A core profile does not provide
+			// gl_FragColor, varying, or texture2D. #extension lines have to stay
+			// above any real declaration, so they are lifted out of the source.
+			if (device.IsCoreProfile() && shaderType != GeometryShader) {
+				std::string extensions;
+				std::string body;
+				for (size_t i = 0; i < sources.size(); i++) {
+					const std::string &src = sources[i];
+					size_t pos = 0;
+					while (pos < src.size()) {
+						size_t end = src.find('\n', pos);
+						if (end == std::string::npos)
+							end = src.size();
+						std::string line = src.substr(pos, end - pos);
+						size_t hash = line.find_first_not_of(" \t");
+						if (hash != std::string::npos &&
+						    line.compare(hash, 10, "#extension") == 0)
+							extensions += line + "\n";
+						else
+							body += line + "\n";
+						pos = end < src.size() ? end + 1 : end;
+					}
+				}
+				rewritten = "#version 150 core\n";
+				if (shaderType == VertexShader) {
+					rewritten += "#define attribute in\n"
+					             "#define varying out\n";
+				} else {
+					rewritten += "#define varying in\n";
+				}
+				rewritten += "#define texture2D texture\n"
+				             "#define texture3D texture\n"
+				             "#define texture2DArray texture\n"
+				             "#define texture2DArrayLod textureLod\n"
+				             "#define texture2DProj textureProj\n"
+				             "#define shadow2D(s,c) vec4(texture(s,c))\n";
+				rewritten += extensions;
+				// Only the compilation unit that writes gl_FragColor declares
+				// the output. Helper units redeclare it otherwise, which a
+				// strict linker treats as a second fragment output.
+				if (shaderType == FragmentShader &&
+				    body.find("gl_FragColor") != std::string::npos) {
+					rewritten += "out vec4 spadesFragColor;\n"
+					             "#define gl_FragColor spadesFragColor\n";
+				}
+				rewritten += body;
+				srcs.push_back(rewritten.c_str());
+				lens.push_back(static_cast<int>(rewritten.size()));
+			} else {
+				for (size_t i = 0; i < sources.size(); i++) {
+					srcs.push_back(sources[i].c_str());
+					lens.push_back(static_cast<int>(sources[i].size()));
+				}
 			}
 
 			device.ShaderSource(handle, static_cast<IGLDevice::Sizei>(srcs.size()), srcs.data(),

@@ -28,7 +28,12 @@
 
 namespace spades {
 	namespace draw {
-		GLProgram::GLProgram(IGLDevice *d, std::string name) : device(d), name(name) {
+		unsigned GLProgram::epochCounter = 1;
+
+		void GLProgram::InvalidateCachedState() { ++epochCounter; }
+
+		GLProgram::GLProgram(IGLDevice *d, std::string name)
+		    : device(d), handle(0), linked(false), name(std::move(name)), epoch(epochCounter) {
 			SPADES_MARK_FUNCTION();
 			handle = device->CreateProgram();
 		}
@@ -60,15 +65,13 @@ namespace spades {
 			errMsg[outLen] = 0;
 
 			std::string err = errMsg.data();
+			int status = device->GetProgramInteger(handle, IGLDevice::LinkStatus);
+			SPLog("Program '%s' link status %d", name.c_str(), status);
+			if (!err.empty())
+				SPLog("Program '%s' link log:\n%s", name.c_str(), err.c_str());
 
-			if (device->GetProgramInteger(handle, IGLDevice::LinkStatus) == 0) {
-				// error
-
+			if (status == 0) {
 				SPRaise("Error while linking a program '%s':\n\n%s", name.c_str(), err.c_str());
-			} else {
-				if (errMsg.size() > 4) {
-					SPLog("Messages for linking program '%s':\n%s", name.c_str(), err.c_str());
-				}
 			}
 
 			linked = true;

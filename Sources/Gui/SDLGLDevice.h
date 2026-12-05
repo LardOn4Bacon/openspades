@@ -23,6 +23,8 @@
 #include <Imports/OpenGL.h>
 #include <Imports/SDL.h>
 
+#include <vector>
+
 #include <Draw/IGLDevice.h>
 
 namespace spades {
@@ -30,13 +32,35 @@ namespace spades {
 		class SDLGLDevice : public draw::IGLDevice {
 			SDL_Window *window;
 			SDL_GLContext context;
+			int contextDepth = 0;
+			SDL_Window *savedWindow = nullptr;
+			SDL_GLContext savedContext = nullptr;
 			int w, h;
+			unsigned defaultVao = 0;
+			// Core profile rejects client-memory vertex arrays. Calls that pass
+			// a CPU pointer are replayed from this buffer at draw time.
+			struct ClientAttrib {
+				unsigned index;
+				int size;
+				unsigned type;
+				bool normalized;
+				int stride;
+				const void *ptr;
+			};
+			std::vector<ClientAttrib> clientAttribs;
+			unsigned streamingArray = 0;
+			unsigned streamingIndex = 0;
+			void UploadClientArrays(int first, int count);
+			static int GlTypeSize(unsigned type);
 
 		protected:
 			~SDLGLDevice();
 
 		public:
 			SDLGLDevice(SDL_Window *);
+			bool BeginContext() override;
+			void EndContext() override;
+			bool BeginDelete(const char *what);
 
 			void DepthRange(Float near, Float far) override;
 			void Viewport(Integer x, Integer y, Sizei width, Sizei height) override;
@@ -183,6 +207,7 @@ namespace spades {
 			void ReadPixels(Integer x, Integer y, Sizei width, Sizei height, Enum format, Enum type,
 			                void *data) override;
 
+			bool IsCoreProfile() const override;
 			Integer ScreenWidth() override;
 			Integer ScreenHeight() override;
 

@@ -31,10 +31,19 @@ namespace spades {
 			IGLDevice::UInteger handle;
 			bool linked;
 			std::string name;
+			unsigned epoch;
+			static unsigned epochCounter;
 
 		public:
 			GLProgram(IGLDevice *, std::string name = "(unnamed)");
 			~GLProgram();
+
+			// Static uniform and attribute caches compare the program pointer.
+			// After the renderer is finalized those objects are deleted, and a
+			// new program can be allocated at the same address with a new GL
+			// name. Bump the epoch so the caches bind the new program.
+			static void InvalidateCachedState();
+			unsigned GetEpoch() const { return epoch; }
 
 			void Attach(GLShader &);
 			void Attach(IGLDevice::UInteger shader);

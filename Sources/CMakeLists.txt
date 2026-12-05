@@ -173,3 +173,10 @@ endif()
 set_target_properties(openspades-as-smoke PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 add_dependencies(openspades-as-smoke Angelscript Angelscript_addons)
+
+# GUID selection for the one controller SDL opens. No SDL linkage.
+add_executable(openspades-gamepad-choice
+	${CMAKE_SOURCE_DIR}/Tests/GamepadChoiceTest.cpp)
+target_include_directories(openspades-gamepad-choice PRIVATE ${CMAKE_SOURCE_DIR}/Sources)
+set_target_properties(openspades-gamepad-choice PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)

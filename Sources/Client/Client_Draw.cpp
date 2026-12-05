@@ -849,8 +849,11 @@ namespace spades {
 				limbo->Draw();
 		}
 
+		void NoteMapDelaySplash(const Client *self);
+
 		void Client::Draw2DWithoutWorld() {
 			SPADES_MARK_FUNCTION();
+			NoteMapDelaySplash(this);
 			// no world; loading?
 			float scrWidth = renderer->ScreenWidth();
 			float scrHeight = renderer->ScreenHeight();
@@ -913,7 +916,7 @@ namespace spades {
 				if (fps == 0.0)
 					str += "--.-- fps";
 				else {
-					sprintf(buf, "%.02f fps", fps);
+					sprintf(buf, "%.1f fps, %.1f ms", fps, lastFrameDt * 1000.0);
 					str += buf;
 				}
 			}

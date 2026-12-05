@@ -28,6 +28,7 @@ namespace spades {
 	namespace draw {
 		class GLProgramUniform {
 			GLProgram *last;
+			unsigned epoch;
 			int loc;
 			std::string name;
 

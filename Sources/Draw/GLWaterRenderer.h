@@ -43,6 +43,7 @@ namespace spades {
 			IGLDevice &device;
 			GLSettings &settings;
 			client::GameMap *map;
+			bool disabled = false;
 
 			std::vector<IWaveTank *> waveTanks;
 

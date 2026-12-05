@@ -99,6 +99,7 @@ namespace spades {
 
 			FPSCounter fpsCounter;
 			FPSCounter upsCounter;
+			float lastFrameDt = 0.f;
 
 			std::unique_ptr<NetClient> net;
 			std::string playerName;
@@ -344,6 +345,7 @@ namespace spades {
 			void DrawStartupScreen();
 			void DrawDisconnectScreen();
 			void DoInit();
+			void InstallOfflineWorld();
 
 			void ShowAlert(const std::string &contents, AlertType type);
 			void ShowAlert(const std::string &contents, AlertType type, float timeout,

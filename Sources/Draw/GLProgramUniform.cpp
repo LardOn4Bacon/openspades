@@ -26,7 +26,10 @@
 
 namespace spades {
 	namespace draw {
-		GLProgramUniform::GLProgramUniform(const std::string &n) : name(n) { last = NULL; }
+		GLProgramUniform::GLProgramUniform(const std::string &n) : name(n) {
+			last = NULL;
+			epoch = 0;
+		}
 
 		void GLProgramUniform::SetProgram(spades::draw::GLProgram *p) {
 			SPADES_MARK_FUNCTION_DEBUG();
@@ -34,8 +37,9 @@ namespace spades {
 			if (p == NULL) {
 				SPInvalidArgument("prog");
 			}
-			if (last != p) {
+			if (last != p || epoch != p->GetEpoch()) {
 				last = p;
+				epoch = p->GetEpoch();
 				last->Use();
 				loc = p->GetDevice()->GetUniformLocation(p->GetHandle(), name.c_str());
 				if (loc == -1) {

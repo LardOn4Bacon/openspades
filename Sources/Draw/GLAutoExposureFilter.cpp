@@ -46,7 +46,7 @@ namespace spades {
 			dev.BindTexture(IGLDevice::Texture2D, exposureTexture);
 
 			dev.TexImage2D(IGLDevice::Texture2D, 0, IGLDevice::RGBA16F, 1, 1, 0, IGLDevice::RGBA,
-			               IGLDevice::UnsignedByte, NULL);
+			               IGLDevice::FloatType, NULL);
 			SPLog("Brightness Texture Allocated");
 			dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMagFilter, IGLDevice::Nearest);
 			dev.TexParamater(IGLDevice::Texture2D, IGLDevice::TextureMinFilter, IGLDevice::Nearest);

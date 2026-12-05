@@ -46,7 +46,8 @@ DEFINE_SPADES_SETTING(cg_zoomedMouseSensScale, "1");
 DEFINE_SPADES_SETTING(cg_mouseExpPower, "1");
 DEFINE_SPADES_SETTING(cg_invertMouseY, "0");
 
-DEFINE_SPADES_SETTING(cg_holdAimDownSight, "0");
+DEFINE_SPADES_SETTING(cg_holdAimDownSight, "1");
+DEFINE_SPADES_SETTING(cg_keyToggleStats, "F10");
 
 DEFINE_SPADES_SETTING(cg_keyAttack, "LeftMouseButton");
 DEFINE_SPADES_SETTING(cg_keyAltAttack, "RightMouseButton");
@@ -85,6 +86,7 @@ DEFINE_SPADES_SETTING(cg_debugCorpse, "0");
 DEFINE_SPADES_SETTING(cg_alerts, "1");
 
 SPADES_SETTING(cg_manualFocus);
+SPADES_SETTING(cg_stats);
 DEFINE_SPADES_SETTING(cg_keyAutoFocus, "MiddleMouseButton");
 
 namespace spades {
@@ -277,6 +279,11 @@ namespace spades {
 
 		void Client::KeyEvent(const std::string &name, bool down) {
 			SPADES_MARK_FUNCTION();
+
+			if (CheckKey(cg_keyToggleStats, name) && down) {
+				cg_stats = (int)cg_stats ? 0 : 1;
+				return;
+			}
 
 			if (scriptedUI->NeedsInput()) {
 				if (!scriptedUI->isIgnored(name)) {
@@ -574,6 +581,32 @@ namespace spades {
 						audioDevice->PlayLocal(chunk.GetPointerOrNull(), AudioParam());
 					} else if (CheckKey(cg_keyAutoFocus, name) && down && (int)cg_manualFocus) {
 						autoFocusEnabled = true;
+					} else if ((name == "PadToolNext" || name == "PadToolPrev") && down) {
+						if (world->GetLocalPlayer()->GetTeamId() < 2 &&
+						    world->GetLocalPlayer()->IsAlive()) {
+							Player::ToolType t = world->GetLocalPlayer()->GetTool();
+							for (int step = 0; step < 4; ++step) {
+								if (name == "PadToolNext") {
+									switch (t) {
+										case Player::ToolSpade: t = Player::ToolBlock; break;
+										case Player::ToolBlock: t = Player::ToolWeapon; break;
+										case Player::ToolWeapon: t = Player::ToolGrenade; break;
+										case Player::ToolGrenade: t = Player::ToolSpade; break;
+									}
+								} else {
+									switch (t) {
+										case Player::ToolSpade: t = Player::ToolGrenade; break;
+										case Player::ToolGrenade: t = Player::ToolWeapon; break;
+										case Player::ToolWeapon: t = Player::ToolBlock; break;
+										case Player::ToolBlock: t = Player::ToolSpade; break;
+									}
+								}
+								if (world->GetLocalPlayer()->IsToolSelectable(t)) {
+									SetSelectedTool(t);
+									break;
+								}
+							}
+						}
 					} else if (down) {
 						bool rev = (int)cg_switchToolByWheel > 0;
 						if (name == (rev ? "WheelDown" : "WheelUp")) {

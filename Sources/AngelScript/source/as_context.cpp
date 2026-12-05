@@ -36,6 +36,8 @@
 //
 
 #include <math.h> // fmodf() pow()
+#include <cstdio>
+#include <exception>
 
 #include "as_config.h"
 #include "as_context.h"
@@ -53,6 +55,29 @@
 #endif
 
 BEGIN_AS_NAMESPACE
+
+void asDescribeCaughtException(asIScriptContext *ctx)
+{
+	if( ctx == 0 )
+		return;
+	try
+	{
+		throw;
+	}
+	catch( const std::exception &ex )
+	{
+		char buf[512];
+		const char *what = ex.what();
+		if( what == 0 )
+			what = "";
+		std::snprintf(buf, sizeof(buf), "%s (%s)", TXT_EXCEPTION_CAUGHT, what);
+		ctx->SetException(buf);
+	}
+	catch( ... )
+	{
+		ctx->SetException(TXT_EXCEPTION_CAUGHT);
+	}
+}
 
 // We need at least 2 PTRs reserved for exception handling
 // We need at least 1 PTR reserved for calling system functions
@@ -5168,7 +5193,7 @@ int asCContext::CallGeneric(asCScriptFunction *descr)
 	{
 		// Convert the exception to a script exception so the VM can 
 		// properly report the error to the application and then clean up
-		SetException(TXT_EXCEPTION_CAUGHT);
+		asDescribeCaughtException(this);
 	}
 #endif
 	m_callingSystemFunction = 0;

@@ -357,6 +357,7 @@ namespace spades {
 				appendLocation( ss, func, secName, line, column );
 			}
 			std::string tmp = ss.str();
+			SPLog("Script exception: %s", tmp.c_str());
 			SPRaise( tmp.c_str() );
 		}
 	}

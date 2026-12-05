@@ -19,6 +19,7 @@
  */
 
 #include <cstdio>
+#include <vector>
 
 #include <Imports/OpenGL.h>
 #include <Imports/SDL.h>
@@ -27,6 +28,7 @@
 #include <Core/Debug.h>
 #include <Core/Exception.h>
 #include <Core/Settings.h>
+#include <Draw/GLImage.h>
 
 using namespace spades::draw;
 
@@ -49,11 +51,20 @@ namespace spades {
 
 #define CheckError()                                                                               \
 	do {                                                                                           \
-		GLenum err;                                                                                \
-		if (!r_ignoreGLErrors) {                                                                   \
-			err = glGetError();                                                                    \
-			if (err != GL_NO_ERROR)                                                                \
+		GLenum err = glGetError();                                                                 \
+		if (err != GL_NO_ERROR) {                                                                  \
+			if (!r_ignoreGLErrors)                                                                 \
 				ReportError(err, __LINE__, __PRETTY_FUNCTION__);                                   \
+			else {                                                                                 \
+				static int ignoredGlErrors = 0;                                                    \
+				if (ignoredGlErrors < 8) {                                                         \
+					++ignoredGlErrors;                                                             \
+					SPLog("Ignored GL error %s at %s:%d", ErrorToString(err).c_str(),              \
+					      __PRETTY_FUNCTION__, __LINE__);                                          \
+				}                                                                                  \
+				while (glGetError() != GL_NO_ERROR) {                                              \
+				}                                                                                  \
+			}                                                                                      \
 		}                                                                                          \
 	} while (0)
 
@@ -186,6 +197,16 @@ namespace spades {
 			requireEntry(reinterpret_cast<const void *>(glGenFramebuffers), "glGenFramebuffers");
 #endif
 			SPLog("GLEW initialized");
+			// Core profile has no default vertex array. Without one bound,
+			// glVertexAttribPointer and the draws that follow are
+			// INVALID_OPERATION.
+			if (glGenVertexArrays && glBindVertexArray) {
+				GLuint vao = 0;
+				glGenVertexArrays(1, &vao);
+				glBindVertexArray(vao);
+				defaultVao = vao;
+				SPLog("Bound default vertex array %u", defaultVao);
+			}
 			int alphaBits = -1;
 			SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alphaBits);
 			SPLog("GL alpha size %d", alphaBits);
@@ -254,7 +275,55 @@ namespace spades {
 				;
 		}
 
-		SDLGLDevice::~SDLGLDevice() { SDL_GL_DeleteContext(context); }
+		SDLGLDevice::~SDLGLDevice() {
+			if (context != nullptr)
+				SDL_GL_DeleteContext(context);
+			context = nullptr;
+			// The window is destroyed by SDL_Quit, and only after this device
+			// is gone. Destroying it here as well frees it twice.
+		}
+
+		bool SDLGLDevice::BeginContext() {
+			if (window == nullptr || context == nullptr) {
+				SPLog("SDL_GL_MakeCurrent failed: context has no window");
+				return false;
+			}
+			if (contextDepth == 0) {
+				SDL_GLContext current = SDL_GL_GetCurrentContext();
+				if (current != context) {
+					savedWindow = SDL_GL_GetCurrentWindow();
+					savedContext = current;
+					if (SDL_GL_MakeCurrent(window, context) != 0) {
+						SPLog("SDL_GL_MakeCurrent failed: %s", SDL_GetError());
+						savedContext = nullptr;
+						savedWindow = nullptr;
+						return false;
+					}
+				} else {
+					savedContext = nullptr;
+				}
+			}
+			contextDepth++;
+			return true;
+		}
+
+		bool SDLGLDevice::BeginDelete(const char *what) {
+			if (BeginContext())
+				return true;
+			SPLog("Skipping %s; owning context is not current", what);
+			return false;
+		}
+
+		void SDLGLDevice::EndContext() {
+			if (contextDepth <= 0)
+				return;
+			contextDepth--;
+			if (contextDepth == 0 && savedContext != nullptr) {
+				SDL_GL_MakeCurrent(savedWindow, savedContext);
+				savedContext = nullptr;
+				savedWindow = nullptr;
+			}
+		}
 
 		void SDLGLDevice::DepthRange(Float near, Float far) {
 			CheckExistence(glDepthRange);
@@ -365,6 +434,10 @@ namespace spades {
 				case FramebufferSRGB: type = GL_FRAMEBUFFER_SRGB; break;
 				default: SPInvalidEnum("state", state);
 			}
+			// GL_TEXTURE_2D is a fixed-function enable. Core profile rejects it
+			// with INVALID_ENUM. Sampling is controlled by the shader.
+			if (type == GL_TEXTURE_2D && IsCoreProfile())
+				return;
 			if (b)
 				glEnable(type);
 			else
@@ -509,6 +582,8 @@ namespace spades {
 
 		void SDLGLDevice::DeleteBuffer(UInteger i) {
 			SPADES_MARK_FUNCTION_DEBUG();
+			if (!BeginDelete("glDeleteBuffers"))
+				return;
 			GLuint v = (GLuint)i;
 #if GLEW
 			if (glDeleteBuffers)
@@ -522,6 +597,7 @@ namespace spades {
 			glDeleteBuffers(1, &v);
 #endif
 			CheckError();
+			EndContext();
 		}
 
 		void *SDLGLDevice::MapBuffer(Enum target, Enum access) {
@@ -647,6 +723,8 @@ namespace spades {
 
 		void SDLGLDevice::DeleteQuery(UInteger query) {
 			SPADES_MARK_FUNCTION_DEBUG();
+			if (!BeginDelete("glDeleteQueries"))
+				return;
 #if GLEW
 			if (glDeleteQueries)
 				glDeleteQueries(1, &query);
@@ -659,6 +737,7 @@ namespace spades {
 			glDeleteQueries(1, &query);
 #endif
 			CheckError();
+			EndContext();
 		}
 
 		static GLenum parseQueryTarget(IGLDevice::Enum target) {
@@ -832,9 +911,16 @@ namespace spades {
 
 		void SDLGLDevice::DeleteTexture(UInteger i) {
 			GLuint v = (GLuint)i;
+			// Drop this device's images either way. Do not glDeleteTextures
+			// unless this context is current: the same number in the main
+			// screen's context is a different texture.
+			GLImage::TextureDeleted(this, i);
+			if (!BeginDelete("glDeleteTextures"))
+				return;
 			CheckExistence(glDeleteTextures);
 			glDeleteTextures(1, &v);
 			CheckError();
+			EndContext();
 		}
 
 		GLenum SDLGLDevice::parseTextureTarget(Enum v) {
@@ -887,6 +973,7 @@ namespace spades {
 				case RGB16F: return GL_RGB16F;
 				case RGBA16F: return GL_RGBA16F;
 				case R16F: return GL_R16F;
+				case RG16F: return GL_RG16F;
 				case RGB5: return GL_RGB5;
 				case RGB5A1: return GL_RGB5_A1;
 				case RGB8: return GL_RGB8;
@@ -928,34 +1015,66 @@ namespace spades {
 			}
 		}
 
+		// GL_BGRA + UNSIGNED_BYTE is legal in the desktop spec and rejected by
+		// some core implementations. The bytes are B,G,R,A; swapping to RGBA
+		// keeps the sampled channels the same.
+		static const void *UploadAsRgba(GLenum &format, GLenum type, const void *data,
+		                                size_t pixels, std::vector<unsigned char> &scratch) {
+			if (format != GL_BGRA || type != GL_UNSIGNED_BYTE)
+				return data;
+			format = GL_RGBA;
+			if (data == nullptr || pixels == 0)
+				return data;
+			scratch.resize(pixels * 4);
+			const unsigned char *src = static_cast<const unsigned char *>(data);
+			for (size_t i = 0; i < pixels; ++i) {
+				scratch[i * 4 + 0] = src[i * 4 + 2];
+				scratch[i * 4 + 1] = src[i * 4 + 1];
+				scratch[i * 4 + 2] = src[i * 4 + 0];
+				scratch[i * 4 + 3] = src[i * 4 + 3];
+			}
+			return scratch.data();
+		}
+
 		void SDLGLDevice::TexImage2D(Enum target, Integer level, Enum intFmt, Sizei width,
 		                             Sizei height, Integer border, Enum format, Enum type,
 		                             const void *data) {
 			CheckExistence(glTexImage2D);
+			GLenum fmt = parseTextureFormat(format);
+			GLenum typ = parseType(type);
+			std::vector<unsigned char> scratch;
+			const void *pixels =
+			  UploadAsRgba(fmt, typ, data, static_cast<size_t>(width) * static_cast<size_t>(height),
+			               scratch);
 			glTexImage2D(parseTextureTarget(target), level, parseTextureInternalFormat(intFmt),
-			             width, height, border, parseTextureFormat(format), parseType(type), data);
+			             width, height, border, fmt, typ, pixels);
 			CheckErrorAlways();
 		}
 
 		void SDLGLDevice::TexImage3D(Enum target, Integer level, Enum intFmt, Sizei width,
 		                             Sizei height, Sizei depth, Integer border, Enum format,
 		                             Enum type, const void *data) {
+			GLenum fmt3 = parseTextureFormat(format);
+			GLenum typ3 = parseType(type);
+			std::vector<unsigned char> scratch3;
+			const void *pixels3 = UploadAsRgba(
+			  fmt3, typ3, data,
+			  static_cast<size_t>(width) * static_cast<size_t>(height) * static_cast<size_t>(depth),
+			  scratch3);
 #if GLEW
 			if (glTexImage3D)
 				glTexImage3D(parseTextureTarget(target), level, parseTextureInternalFormat(intFmt),
-				             width, height, depth, border, parseTextureFormat(format),
-				             parseType(type), data);
+				             width, height, depth, border, fmt3, typ3, pixels3);
 			else if (glTexImage3DEXT)
 				glTexImage3DEXT(parseTextureTarget(target), level,
 				                parseTextureInternalFormat(intFmt), width, height, depth, border,
-				                parseTextureFormat(format), parseType(type), data);
+				                fmt3, typ3, pixels3);
 			else
 				ReportMissingFunc("glTexImage3D");
 #else
 			CheckExistence(glTexImage3D);
 			glTexImage3D(parseTextureTarget(target), level, parseTextureInternalFormat(intFmt),
-			             width, height, depth, border, parseTextureFormat(format), parseType(type),
-			             data);
+			             width, height, depth, border, fmt3, typ3, pixels3);
 #endif
 			CheckErrorAlways();
 		}
@@ -964,27 +1083,56 @@ namespace spades {
 		                                Sizei width, Sizei height, Enum format, Enum type,
 		                                const void *data) {
 			CheckExistence(glTexSubImage2D);
-			glTexSubImage2D(parseTextureTarget(target), level, x, y, width, height,
-			                parseTextureFormat(format), parseType(type), data);
+			GLenum fmt = parseTextureFormat(format);
+			GLenum typ = parseType(type);
+			GLenum glTarget = parseTextureTarget(target);
+			// A leftover unpack row length makes the upload larger than the
+			// texture and glTexSubImage2D returns INVALID_VALUE.
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+			GLint texW = 0, texH = 0;
+			glGetTexLevelParameteriv(glTarget, level, GL_TEXTURE_WIDTH, &texW);
+			glGetTexLevelParameteriv(glTarget, level, GL_TEXTURE_HEIGHT, &texH);
+			while (glGetError() != GL_NO_ERROR) {
+			}
+			if (width <= 0 || height <= 0)
+				return;
+			if (x < 0 || y < 0 || x + width > texW || y + height > texH) {
+				SPLog("TexSubImage2D out of range: origin %d,%d size %d x %d, texture %d x %d",
+				      (int)x, (int)y, (int)width, (int)height, (int)texW, (int)texH);
+				return;
+			}
+			std::vector<unsigned char> scratch;
+			const void *pixels =
+			  UploadAsRgba(fmt, typ, data, static_cast<size_t>(width) * static_cast<size_t>(height),
+			               scratch);
+			glTexSubImage2D(glTarget, level, x, y, width, height, fmt, typ, pixels);
 			CheckError();
 		}
 
 		void SDLGLDevice::TexSubImage3D(Enum target, Integer level, Integer x, Integer y, Integer z,
 		                                Sizei width, Sizei height, Sizei depth, Enum format,
 		                                Enum type, const void *data) {
+			GLenum fmt = parseTextureFormat(format);
+			GLenum typ = parseType(type);
+			std::vector<unsigned char> scratch;
+			const void *pixels = UploadAsRgba(
+			  fmt, typ, data,
+			  static_cast<size_t>(width) * static_cast<size_t>(height) * static_cast<size_t>(depth),
+			  scratch);
 #if GLEW
 			if (glTexSubImage3D)
 				glTexSubImage3D(parseTextureTarget(target), level, x, y, z, width, height, depth,
-				                parseTextureFormat(format), parseType(type), data);
+				                fmt, typ, pixels);
 			else if (glTexSubImage3DEXT)
 				glTexSubImage3DEXT(parseTextureTarget(target), level, x, y, z, width, height, depth,
-				                   parseTextureFormat(format), parseType(type), data);
+				                   fmt, typ, pixels);
 			else
 				ReportMissingFunc("glTexSubImage3D");
 #else
 			CheckExistence(glTexSubImage3D);
-			glTexSubImage3D(parseTextureTarget(target), level, x, y, z, width, height, depth,
-			                parseTextureFormat(format), parseType(type), data);
+			glTexSubImage3D(parseTextureTarget(target), level, x, y, z, width, height, depth, fmt,
+			                typ, pixels);
 #endif
 			CheckError();
 		}
@@ -1197,8 +1345,73 @@ namespace spades {
 			CheckError();
 		}
 
+		int SDLGLDevice::GlTypeSize(unsigned type) {
+			switch (type) {
+				case GL_UNSIGNED_BYTE:
+				case GL_BYTE: return 1;
+				case GL_UNSIGNED_SHORT:
+				case GL_SHORT: return 2;
+				case GL_UNSIGNED_INT:
+				case GL_INT:
+				case GL_FLOAT: return 4;
+				case GL_DOUBLE: return 8;
+				default: return 4;
+			}
+		}
+
+		void SDLGLDevice::UploadClientArrays(int first, int count) {
+			if (clientAttribs.empty() || count <= 0)
+				return;
+			const char *minPtr = nullptr;
+			const char *maxPtr = nullptr;
+			for (const ClientAttrib &a : clientAttribs) {
+				int stride = a.stride;
+				int packed = a.size * GlTypeSize(a.type);
+				if (stride <= 0)
+					stride = packed;
+				const char *base = static_cast<const char *>(a.ptr);
+				const char *start = base + static_cast<size_t>(first) * stride;
+				const char *end = base + static_cast<size_t>(first + count - 1) * stride + packed;
+				if (minPtr == nullptr || start < minPtr)
+					minPtr = start;
+				if (maxPtr == nullptr || end > maxPtr)
+					maxPtr = end;
+			}
+			if (streamingArray == 0)
+				glGenBuffers(1, &streamingArray);
+			glBindBuffer(GL_ARRAY_BUFFER, streamingArray);
+			glBufferData(GL_ARRAY_BUFFER, maxPtr - minPtr, minPtr, GL_STREAM_DRAW);
+			for (const ClientAttrib &a : clientAttribs) {
+				const void *offset = reinterpret_cast<const void *>(
+				  static_cast<const char *>(a.ptr) - minPtr);
+				glVertexAttribPointer(a.index, a.size, a.type, a.normalized ? GL_TRUE : GL_FALSE,
+				                      a.stride, offset);
+			}
+			glBindBuffer(GL_ARRAY_BUFFER, 0);
+			clientAttribs.clear();
+			CheckError();
+		}
+
 		void SDLGLDevice::VertexAttribPointer(UInteger index, Integer size, Enum type,
 		                                      bool normalized, Sizei stride, const void *data) {
+			// A missing attribute is -1. The parameter is unsigned, so that
+			// becomes a huge index and glVertexAttribPointer returns
+			// INVALID_VALUE.
+			if (index == static_cast<UInteger>(-1))
+				return;
+			GLint boundArray = 0;
+			glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &boundArray);
+			if (boundArray == 0 && data != nullptr) {
+				ClientAttrib attrib;
+				attrib.index = index;
+				attrib.size = size;
+				attrib.type = parseType(type);
+				attrib.normalized = normalized;
+				attrib.stride = stride;
+				attrib.ptr = data;
+				clientAttribs.push_back(attrib);
+				return;
+			}
 #if GLEW
 			if (glVertexAttribPointer)
 				glVertexAttribPointer(index, size, parseType(type), normalized, stride, data);
@@ -1230,6 +1443,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::EnableVertexAttribArray(UInteger index, bool b) {
+			if (index == static_cast<UInteger>(-1))
+				return;
 #if GLEW
 			if (glEnableVertexAttribArray) {
 				if (b)
@@ -1275,6 +1490,7 @@ namespace spades {
 			}
 			vertCount += count;
 			drawOps++;
+			UploadClientArrays(first, count);
 			CheckExistence(glDrawArrays);
 			glDrawArrays(md, first, count);
 			CheckError();
@@ -1295,8 +1511,42 @@ namespace spades {
 			}
 			vertCount += count;
 			drawOps++;
+			GLenum indexType = parseType(type);
+			GLint boundElement = 0;
+			glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &boundElement);
+			const void *indexOffset = indices;
+			if (boundElement == 0 && indices != nullptr && count > 0) {
+				unsigned maxIndex = 0;
+				if (indexType == GL_UNSIGNED_INT) {
+					const unsigned *p = static_cast<const unsigned *>(indices);
+					for (Sizei i = 0; i < count; ++i)
+						if (p[i] > maxIndex)
+							maxIndex = p[i];
+				} else if (indexType == GL_UNSIGNED_SHORT) {
+					const unsigned short *p = static_cast<const unsigned short *>(indices);
+					for (Sizei i = 0; i < count; ++i)
+						if (p[i] > maxIndex)
+							maxIndex = p[i];
+				} else {
+					const unsigned char *p = static_cast<const unsigned char *>(indices);
+					for (Sizei i = 0; i < count; ++i)
+						if (p[i] > maxIndex)
+							maxIndex = p[i];
+				}
+				UploadClientArrays(0, static_cast<int>(maxIndex) + 1);
+				if (streamingIndex == 0)
+					glGenBuffers(1, &streamingIndex);
+				glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, streamingIndex);
+				glBufferData(GL_ELEMENT_ARRAY_BUFFER, count * GlTypeSize(indexType), indices,
+				             GL_STREAM_DRAW);
+				indexOffset = nullptr;
+			} else {
+				UploadClientArrays(0, count);
+			}
 			CheckExistence(glDrawElements);
-			glDrawElements(md, count, parseType(type), indices);
+			glDrawElements(md, count, indexType, indexOffset);
+			if (boundElement == 0 && indices != nullptr)
+				glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 			CheckError();
 		}
 
@@ -1314,6 +1564,7 @@ namespace spades {
 				case Triangles: md = GL_TRIANGLES; break;
 				default: SPInvalidEnum("mode", mode);
 			}
+			UploadClientArrays(first, count);
 #if GLEW
 			if (glDrawArraysInstanced)
 				glDrawArraysInstanced(md, first, count, instances);
@@ -1434,6 +1685,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::DeleteShader(UInteger i) {
+			if (!BeginDelete("glDeleteShader"))
+				return;
 #if GLEW
 			if (glDeleteShader)
 				glDeleteShader(i);
@@ -1446,6 +1699,7 @@ namespace spades {
 			glDeleteShader(i);
 #endif
 			CheckError();
+			EndContext();
 		}
 
 		IGLDevice::Integer SDLGLDevice::GetShaderInteger(UInteger shader, Enum param) {
@@ -1638,6 +1892,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::UseProgram(UInteger program) {
+			if (program != 0 && glIsProgram && !glIsProgram(program))
+				SPLog("UseProgram(%u) is not a program object", (unsigned)program);
 #if GLEW
 			if (glUseProgram)
 				glUseProgram(program);
@@ -1653,6 +1909,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::DeleteProgram(UInteger program) {
+			if (!BeginDelete("glDeleteProgram"))
+				return;
 #if GLEW
 			if (glDeleteProgram)
 				glDeleteProgram(program);
@@ -1665,6 +1923,7 @@ namespace spades {
 			glDeleteProgram(program);
 #endif
 			CheckError();
+			EndContext();
 		}
 
 		void SDLGLDevice::ValidateProgram(UInteger program) {
@@ -1728,6 +1987,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::Uniform(Integer loc, Float x) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform1f)
 				glUniform1f(loc, x);
@@ -1742,6 +2003,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Float x, Float y) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform2f)
 				glUniform2f(loc, x, y);
@@ -1756,6 +2019,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Float x, Float y, Float z) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform3f)
 				glUniform3f(loc, x, y, z);
@@ -1770,6 +2035,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Float x, Float y, Float z, Float w) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform4f)
 				glUniform4f(loc, x, y, z, w);
@@ -1785,6 +2052,8 @@ namespace spades {
 		}
 
 		void SDLGLDevice::Uniform(Integer loc, Integer x) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform1i)
 				glUniform1i(loc, x);
@@ -1799,6 +2068,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Integer x, Integer y) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform2i)
 				glUniform2i(loc, x, y);
@@ -1813,6 +2084,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Integer x, Integer y, Integer z) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform3i)
 				glUniform3i(loc, x, y, z);
@@ -1827,6 +2100,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, Integer x, Integer y, Integer z, Integer w) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniform4i)
 				glUniform4i(loc, x, y, z, w);
@@ -1841,6 +2116,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::Uniform(Integer loc, bool transpose, const spades::Matrix4 &mat) {
+			if (loc < 0)
+				return;
 #if GLEW
 			if (glUniformMatrix4fv)
 				glUniformMatrix4fv(loc, 1, transpose ? GL_TRUE : GL_FALSE, mat.m);
@@ -1897,6 +2174,8 @@ namespace spades {
 			CheckError();
 		}
 		void SDLGLDevice::DeleteFramebuffer(UInteger fb) {
+			if (!BeginDelete("glDeleteFramebuffers"))
+				return;
 #if GLEW
 			if (glDeleteFramebuffers)
 				glDeleteFramebuffers(1, &fb);
@@ -1909,6 +2188,7 @@ namespace spades {
 			glDeleteFramebuffers(1, &fb);
 #endif
 			CheckError();
+			EndContext();
 		}
 		IGLDevice::Enum SDLGLDevice::CheckFramebufferStatus(spades::draw::IGLDevice::Enum target) {
 			GLenum ret = 0;
@@ -1970,6 +2250,13 @@ namespace spades {
 			glFramebufferTexture2D(parseFramebufferTarget(target), a, parseTextureTarget(texTarget),
 			                       texture, level);
 #endif
+			// Core profile framebuffers start with a draw buffer of GL_NONE.
+			// Leaving it that way makes the color attachment incomplete, and
+			// the next bind or draw fails.
+			if (a == GL_COLOR_ATTACHMENT0) {
+				glDrawBuffer(GL_COLOR_ATTACHMENT0);
+				glReadBuffer(GL_COLOR_ATTACHMENT0);
+			}
 			CheckErrorAlways();
 		}
 
@@ -2033,6 +2320,8 @@ namespace spades {
 			return v;
 		}
 		void SDLGLDevice::DeleteRenderbuffer(UInteger v) {
+			if (!BeginDelete("glDeleteRenderbuffers"))
+				return;
 #if GLEW
 			if (glDeleteRenderbuffers)
 				glDeleteRenderbuffers(1, &v);
@@ -2045,6 +2334,7 @@ namespace spades {
 			glDeleteRenderbuffers(1, &v);
 #endif
 			CheckError();
+			EndContext();
 		}
 		void SDLGLDevice::BindRenderbuffer(Enum target, UInteger v) {
 			SPADES_MARK_FUNCTION_DEBUG();
@@ -2139,6 +2429,13 @@ namespace spades {
 			CheckExistence(glReadPixels);
 			glReadPixels(x, y, width, height, parseTextureFormat(format), parseType(type), data);
 			CheckErrorAlways();
+		}
+
+		bool SDLGLDevice::IsCoreProfile() const {
+			GLint mask = 0;
+			glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &mask);
+			glGetError();
+			return (mask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
 		}
 
 		IGLDevice::Integer SDLGLDevice::ScreenWidth() { return w; }

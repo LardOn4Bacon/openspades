@@ -716,8 +716,9 @@ int CallSystemFunction(int id, asCContext *context)
 		cppException = true;
 
 		// Convert the exception to a script exception so the VM can 
-		// properly report the error to the application and then clean up
-		context->SetException(TXT_EXCEPTION_CAUGHT);
+		// properly report the error to the application and then clean up.
+		// Include ex.what(); the generic text alone hid the EndScene failure.
+		asDescribeCaughtException(context);
 	}
 #endif
 	context->m_callingSystemFunction = 0;

@@ -120,10 +120,12 @@ namespace spades {
 				                    IGLDevice::Repeat);
 				device.TexParamater(IGLDevice::Texture3D, IGLDevice::TextureWrapR,
 				                    IGLDevice::ClampToEdge);
-				device.TexImage3D(
-				  IGLDevice::Texture3D, 0,
-				  ((int)settings.r_radiosity >= 2) ? IGLDevice::RGB10A2 : IGLDevice::RGB5A1, w, h,
-				  d, 0, IGLDevice::BGRA, IGLDevice::UnsignedInt2101010Rev, NULL);
+				// RGB5_A1 is not a legal destination for UNSIGNED_INT_2_10_10_10_REV.
+				// A core profile (Mesa on FD740) rejects that pair, and the
+				// queued INVALID_OPERATION was later reported by the next
+				// framebuffer attach. RGB10_A2 matches the 10-bit packing.
+				device.TexImage3D(IGLDevice::Texture3D, 0, IGLDevice::RGB10A2, w, h, d, 0,
+				                  IGLDevice::BGRA, IGLDevice::UnsignedInt2101010Rev, NULL);
 			}
 
 			SPLog("Chunk texture allocated");

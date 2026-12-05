@@ -129,7 +129,7 @@ namespace spades {
 
 		GLRenderer::~GLRenderer() {
 			SPADES_MARK_FUNCTION();
-
+			SPLog("GLRenderer destructor %p refcount %d", static_cast<void *>(this), GetRefCount());
 			Shutdown();
 		}
 
@@ -150,6 +150,8 @@ namespace spades {
 				SPLog("Render size has changed");
 				renderWidth = newRenderWidth;
 				renderHeight = newRenderHeight;
+				// The previous color texture is about to be deleted.
+				lastColorBufferTexture = 0;
 
 				fbManager.reset(
 				  new GLFramebufferManager(*device, settings, renderWidth, renderHeight));
@@ -167,7 +169,32 @@ namespace spades {
 			}
 
 			SPLog("GLRenderer initializing for 3D rendering");
-			shadowMapRenderer = GLShadowMapShader::CreateShadowMapRenderer(*this);
+
+			// Shutdown deletes these. A later Init (renderer recreate) has to
+			// build them again before any program or image is registered.
+			if (programManager == NULL)
+				programManager = new GLProgramManager(*device, shadowMapRenderer.get(), settings);
+			if (imageManager == NULL)
+				imageManager = new GLImageManager(*device);
+			if (imageRenderer == NULL)
+				imageRenderer = new GLImageRenderer(*this);
+			if (!profiler)
+				profiler.reset(new GLProfiler(*this));
+			if (!fbManager) {
+				fbManager.reset(
+				  new GLFramebufferManager(*device, settings, renderWidth, renderHeight));
+			}
+			device->BlendFunc(IGLDevice::One, IGLDevice::OneMinusSrcAlpha, IGLDevice::Zero,
+			                  IGLDevice::One);
+			device->Enable(IGLDevice::Blend, true);
+
+			try {
+				shadowMapRenderer = GLShadowMapShader::CreateShadowMapRenderer(*this);
+			} catch (const std::exception &ex) {
+				SPLog("Disabling model shadows: %s", ex.what());
+				shadowMapRenderer.reset();
+				settings.r_modelShadows = 0;
+			}
 			modelManager = new GLModelManager(*this);
 			if ((int)settings.r_softParticles >= 2)
 				spriteRenderer = new GLSoftLitSpriteRenderer(*this);
@@ -232,13 +259,44 @@ namespace spades {
 			}
 
 			device->Finish();
+			resourcesAlive = true;
 			SPLog("GLRenderer initialized");
 		}
 
 		void GLRenderer::Shutdown() {
 			// FIXME: remove itself from map's listener
+			if (!resourcesAlive)
+				return;
+			// Deletes must run on the context that allocated the names. The
+			// startup window's renderer can be released after the main screen
+			// has made a different context current; without this switch those
+			// deletes hit the menu's textures and fonts.
+			struct ContextGuard {
+				IGLDevice &device;
+				bool active;
+				explicit ContextGuard(IGLDevice &device)
+				    : device(device), active(device.BeginContext()) {}
+				~ContextGuard() {
+					if (active)
+						device.EndContext();
+				}
+			} contextGuard(*device);
+			if (!contextGuard.active) {
+				SPLog("Skipping GL teardown for renderer %p; owning context is not current",
+				      static_cast<void *>(this));
+				resourcesAlive = false;
+				return;
+			}
+			// Draw a queued image while its texture still exists. The color
+			// buffer wrapper is autoDelete=false; deleting the framebuffer
+			// first leaves that image holding a dead name.
+			if (imageRenderer)
+				imageRenderer->Flush();
+			resourcesAlive = false;
+			GLProgram::InvalidateCachedState();
 
-			SPLog("GLRender finalizing");
+			SPLog("GLRender finalizing %p refcount %d", static_cast<void *>(this), GetRefCount());
+			lastColorBufferTexture = 0;
 			SetGameMap(nullptr);
 			temporalAAFilter.reset();
 			fogFilter2.reset();
@@ -278,7 +336,7 @@ namespace spades {
 			imageManager = NULL;
 			fbManager.reset();
 			profiler.reset();
-			SPLog("GLRenderer finalized");
+			SPLog("GLRenderer finalized %p", static_cast<void *>(this));
 		}
 
 		Handle<client::IImage> GLRenderer::RegisterImage(const char *filename) {
@@ -355,13 +413,28 @@ namespace spades {
 				SPLog("Creating Minimap Renderer");
 				flatMapRenderer = new GLFlatMapRenderer(*this, *newMap);
 				SPLog("Creating Water Renderer");
-				waterRenderer.reset(new GLWaterRenderer(*this, newMap.get_pointer()));
+				try {
+					waterRenderer.reset(new GLWaterRenderer(*this, newMap.get_pointer()));
+				} catch (const std::exception &ex) {
+					SPLog("Disabling water: %s", ex.what());
+					waterRenderer.reset();
+					settings.r_water = 0;
+				}
 
 				if (settings.r_radiosity) {
-					SPLog("Creating Ray-traced Ambient Occlusion Renderer");
-					ambientShadowRenderer = new GLAmbientShadowRenderer(*this, *newMap);
-					SPLog("Creating Relective Shadow Maps Renderer");
-					radiosityRenderer = new GLRadiosityRenderer(*this, newMap.get_pointer());
+					try {
+						SPLog("Creating Ray-traced Ambient Occlusion Renderer");
+						ambientShadowRenderer = new GLAmbientShadowRenderer(*this, *newMap);
+						SPLog("Creating Relective Shadow Maps Renderer");
+						radiosityRenderer = new GLRadiosityRenderer(*this, newMap.get_pointer());
+					} catch (const std::exception &ex) {
+						SPLog("Disabling r_radiosity: %s", ex.what());
+						delete ambientShadowRenderer;
+						ambientShadowRenderer = NULL;
+						delete radiosityRenderer;
+						radiosityRenderer = NULL;
+						settings.r_radiosity = 0;
+					}
 				} else {
 					SPLog("Radiosity is disabled");
 				}
@@ -470,6 +543,8 @@ namespace spades {
 
 		void GLRenderer::StartScene(const client::SceneDefinition &def) {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			EnsureInitialized();
 
@@ -728,9 +803,38 @@ namespace spades {
 
 		void GLRenderer::EndScene() {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			EnsureInitialized();
 			EnsureSceneStarted();
+
+			// A connect drops the title map before the next main-screen frame.
+			// The world, water, and shadow passes below assume those renderers.
+			// On the device that frame threw out of MainScreenUI::RunFrame.
+			if (!map) {
+				duringSceneRendering = false;
+				renderingMirror = false;
+				static bool logged = false;
+				if (!logged) {
+					logged = true;
+					SPLog("EndScene with no map; skipping world render");
+				}
+				device->BindFramebuffer(IGLDevice::Framebuffer, 0);
+				device->Viewport(0, 0, device->ScreenWidth(), device->ScreenHeight());
+				device->ClearColor(0.f, 0.f, 0.f, 1.f);
+				device->Clear(
+				  (IGLDevice::Enum)(IGLDevice::ColorBufferBit | IGLDevice::DepthBufferBit));
+				if (modelRenderer)
+					modelRenderer->Clear();
+				if (spriteRenderer)
+					spriteRenderer->Clear();
+				if (longSpriteRenderer)
+					longSpriteRenderer->Clear();
+				lights.clear();
+				Prepare2DRendering(true);
+				return;
+			}
 
 			GLProfiler::Context pRoot(*profiler, "EndScene");
 
@@ -772,6 +876,13 @@ namespace spades {
 			}
 
 			fbManager->PrepareSceneRendering();
+			{
+				IGLDevice::Enum fbStatus =
+				  device->CheckFramebufferStatus(IGLDevice::Framebuffer);
+				if (fbStatus != IGLDevice::FramebufferComplete) {
+					SPRaise("Scene framebuffer is incomplete (%d)", (int)fbStatus);
+				}
+			}
 
 			if (settings.r_srgb)
 				device->Enable(IGLDevice::FramebufferSRGB, true);
@@ -1240,6 +1351,8 @@ namespace spades {
 		                           const spades::Vector2 &outBottomLeft,
 		                           const spades::AABB2 &inRect) {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			void EnsureSceneNotStarted();
 
@@ -1293,6 +1406,8 @@ namespace spades {
 
 		void GLRenderer::FrameDone() {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			EnsureSceneNotStarted();
 
@@ -1336,6 +1451,8 @@ namespace spades {
 
 		void GLRenderer::Flip() {
 			SPADES_MARK_FUNCTION();
+			if (!resourcesAlive)
+				return;
 
 			EnsureSceneNotStarted();
 
