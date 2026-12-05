@@ -192,6 +192,90 @@ cat /run/armada/gyro.env
 
 `gyro.env` on this device is already `INPUTPLUMBER_FASTRPC=1`. `/dev/uhid` has to exist. InputPlumber opens it; the game does not.
 
+## Gyro
+
+The game reads one SDL game controller (`Sources/Gui/GamepadChoice.h`). It prefers the InputPlumber elite GUID (`5e040000000b`, `045e:0b00`). Gyro aim uses `SDL_GameControllerSetSensorEnabled` and `SDL_CONTROLLERSENSORUPDATE` on that controller. If `SDL_GameControllerHasSensor` is false for the gyro, aim from motion stays at zero. The cvars do not invent a sensor.
+
+### (a) The RP6 has an IMU. Stock InputPlumber 0.79.0 does not read it
+
+The store spec list does not mention motion ([Retroid Pocket 6](https://www.goretroid.com/products/retroid-pocket-6-handheld): processor, RAM, storage, Android 13, the 5.5" 1080p panel, cooling, battery, analog triggers, hall sticks, Wi-Fi, Bluetooth, OTA). LineageOS lists Accelerometer and Gyroscope as peripherals ([wiki](https://wiki.lineageos.org/devices/RP6/), [RP6.yml](https://github.com/LineageOS/lineage_wiki/blob/main/_data/devices/RP6.yml)).
+
+InputPlumber `1822d1e7` (tag message `chore(release): 0.79.0`, 2026-09-03) is the commit `packages/inputplumber/BASE.env` still names in armada-os/armada-packages. `50-retroid_pocket6.yaml` at that commit has two evdev sources (`AYN Odin2 Gamepad` `2020:3001`, and `gpio-keys`) and targets `xbox-elite` and `keyboard`. There is no `iio:` and no `fastrpc:` block. The same yaml text is in InputPlumber `4ed1f50c` (0.83.0). Commit `8223a04` added that file and nothing else.
+
+The IIO driver in that tree (`src/drivers/iio_imu/driver.rs`) only reads a device `industrial_io` can find by name. Nothing in the RP6 composite asks it to. The capability map on those sources is `rsinput1`, which maps keys, not accel or gyro.
+
+The image measured on the device is Armada `20261116.298ad1a` (`PORTING.md` device checks; `os-release` commit `298ad1a8`). That commit's `packages/inputplumber/BASE.env` in armada-os/armada is `VERSION=0.83.0`, `COMMIT=4ed1f50c7801e4f91fd17ce1a7b2b9d8d8b82e69`, not the armada-packages pin. On top of 0.83.0 the image applies `patches/0005` through `0009`. `0007-feat-ssc-device-enablement.patch` adds this source to `50-retroid_pocket6.yaml` and leaves the target as `xbox-elite`:
+
+```yaml
+  - group: imu
+    fastrpc:
+      name: fastrpc-adsp
+    config:
+      imu:
+        # QMI8658 orientation
+        mount_matrix:
+          x: [0, -1, 0]
+          y: [0, 0, 1]
+          z: [-1, 0, 0]
+        gyro_auto_calibration: true
+```
+
+`packages/armada-ssc/README.md` says the Snapdragon Sensor Core serves the gyro and accelerometer, and a board has gyro when `data/<device id>.tar.gz` exists. `data/retroid-pocket-6.tar.gz` is in that package. `system_files/usr/libexec/armada/armada-ssc` writes `/run/armada/gyro.env`. `INPUTPLUMBER_FASTRPC=1` only when that archive's unpacked directory exists and `ARMADA_GYRO` is not `0` (the default is `1`). Patch `0005` says the manager ignores FastRPC devices unless that variable is `1`, and that gyro is passed through in rad/s. `inputplumber.service.d/armada-gyro.conf` loads that file with `EnvironmentFile=-/run/armada/gyro.env`.
+
+So the chip is there, and this image's InputPlumber can read it over FastRPC. Upstream 0.79.0's RP6 yaml does not.
+
+### (b) Which targets SDL can see motion on
+
+A target receives an event only when its capability list contains that event. Otherwise `write_event` in `src/input/composite_device/targets.rs` traces "No target devices capable of handling this event" and returns.
+
+`xbox-elite` does not carry gyro. `get_model_capabilties("xbox-elite")` in `src/input/target/xpad.rs` adds the four paddle buttons and `Screenshot`. It does not add `Gamepad::Gyro` or `Gamepad::Accelerometer`. `get_abs_info` is the two sticks, `ABS_Z`/`ABS_RZ`, and the hat. The virtual device is uinput, id `045e:0b00`, name `Microsoft X-Box One Elite 2 pad`. `xbox-series` and `xb360` use the same struct with even fewer buttons.
+
+SDL 2.32.10 does not invent sensors for that node. `LINUX_JoystickOpen` adds `SDL_SENSOR_GYRO` / `SDL_SENSOR_ACCEL` only when a second evdev node was classified as an accelerometer and shares `EVIOCGUNIQ` with the pad (`src/joystick/linux/SDL_sysjoystick.c`, `GetSensor`, `PrepareJoystickHwdata`). The elite uinput node has no such sibling. Paddles are the separate Microsoft check: vendor `0x045e` and all of `BTN_TRIGGER_HAPPY5` through `BTN_TRIGGER_HAPPY8` map to `PADDLE1`=`HAPPY5`, `PADDLE2`=`HAPPY7`, `PADDLE3`=`HAPPY6`, `PADDLE4`=`HAPPY8`. That is the path the rear buttons already use. It has no gyro samples.
+
+Targets whose `get_capabilities` include both `Gamepad::Gyro` and `Gamepad::Accelerometer` in this tree:
+
+| Target id | Transport | USB id | Paddles in the capability list | SDL 2.32.10 reads gyro from it |
+| --- | --- | --- | --- | --- |
+| `deck` | `vhci_hcd` virtual USB | `28de:1205` | yes (`LeftPaddle1` is L4, `RightPaddle1` is R4) | yes, HIDAPI Steam Deck driver |
+| `deck-uhid` | uhid | `28de:12f0` for this composite | yes, same L4/R4 mapping | no. `SDL_IsJoystickSteamDeck` is only `28de:1205` |
+| `ds5` | uhid | `054c:0ce6` | listed, but the normal report's button count drops them | gyro yes, paddles no |
+| `ds5-edge` | uhid | `054c:0df2` | yes, but not as Paddle 1 and Paddle 2 | gyro yes, paddles renumbered |
+| `hori-steam`, `8bitdo-u2`, `unified-gamepad` | uhid / virtual | their own ids | some | not what Armada selects |
+
+`deck` forces the real Deck id in `on_composite_device_attached` (`src/input/target/steam_deck.rs`: vendor Valve, product `ProductId::SteamDeck` = `0x1205`). It loads `vhci_hcd` before creating the device. `deck-uhid` does not. For composite name `Retroid Pocket 6` the uhid match falls through to the default, `ProductId::Generic` = `0x12f0`. The `Steam Deck` arm of that match keeps `0x12f0` on purpose: the comment says the true PID only works with the VHCI target.
+
+`SDL_IsJoystickSteamDeck` is `GuessControllerType` == `k_eControllerType_SteamDeck`. `controller_list.h` has that type for `28de:1205` only. `0x12f0` is not in the list, so `HIDAPI_DriverSteamDeck_IsSupportedDevice` rejects `deck-uhid`. The driver that would have parsed the report (`SDL_hidapi_steamdeck.c`) turns `sGyro*` into rad/s, `sAccel*` into m/s², and registers both sensors in `OpenJoystick`. `SetSensorsEnabled` returns 0 and leaves them running. The HIDAPI mapping `03000000de2800000512000000016800` is `paddle1:b16,paddle2:b17,paddle3:b18,paddle4:b19`. The driver reports R4 on button 16 and L4 on button 17. InputPlumber sends `RightPaddle1` to R4 and `LeftPaddle1` to L4. That is the same SDL assignment as the elite pad: Paddle 1 = `BTN_C` (spade), Paddle 2 = `BTN_Z` (grenade).
+
+`ds5` and `ds5-edge` share `DualSenseDevice::get_capabilities`, which includes gyro, accel, and all four paddle capabilities. `SDL_hidapi_ps5.c` parses gyro and accel when `report_sensors` is set, which `SDL_GameControllerSetSensorEnabled` turns on. `OpenJoystick` sets 21 buttons for the Edge id `054c:0df2` and 17 for the normal id when a touchpad exists. The guessed HIDAPI mapping (`SDL_CreateMappingForHIDAPIController`) adds `paddle1:b20,paddle2:b19,paddle3:b18,paddle4:b17` only for the Edge. Those indices are the driver's right paddle, left paddle, right function, and left function. InputPlumber writes `LeftPaddle1` to `left_fn` and `RightPaddle1` to `right_fn`, which are the function bits, not the paddle bits. On an Edge pad those two rear keys arrive as Paddle 4 and Paddle 3. The game binds those to weapon and block, not grenade and spade. A normal `ds5` does not get the paddle fields at all.
+
+`SDL_sensor.h` says a device at rest reads `SDL_STANDARD_GRAVITY` upward, and that the positive Y axis is that direction. The Steam Deck driver fills gyro as X, then Z, then −Y, in rad/s. Yaw around that up axis is `data[1]`. Pitch around the right axis is `data[0]`.
+
+### (c) `vhci_hcd` is missing, so the target is `ds5-edge`
+
+The device measured `modinfo: ERROR: Module vhci_hcd not found`. `deck` cannot be created on this image. `deck-uhid` stays `28de:12f0`, which SDL's Steam Deck driver does not open. The target that is both uhid and a sensor pad SDL 2.32.10 will open is `ds5-edge`.
+
+InputPlumber 0.83.0 writes FastRPC samples as `Capability::Gyroscope(Source::Center)` and `Capability::Accelerometer(Source::Center)` (Armada patch `0005`). `ds5-edge`'s `get_capabilities` lists those, and the USB report carries the scaled values (`Capability::Gyroscope` in `dualsense.rs`). There is still no IMU-only target. A second pad next to `xbox-elite` would lose: `ChooseControllerIndex` opens the elite GUID and leaves the Edge closed. The set replaces elite. It is `ds5-edge keyboard mouse`.
+
+On that pad SDL's guessed mapping is `paddle1:b20,paddle2:b19,paddle3:b18,paddle4:b17` (`SDL_CreateMappingForHIDAPIController` in `SDL_gamecontroller.c`). The driver reports the function bits at joystick buttons 17 and 18 (`SDL_CONTROLLER_BUTTON_PS5_LEFT_FUNCTION` and `RIGHT_FUNCTION` in `SDL_hidapi_ps5.c`). InputPlumber's `LeftPaddle1` (`BTN_Z`) is `left_fn` and `RightPaddle1` (`BTN_C`) is `right_fn`. The game therefore sees Paddle 4 for the left rear button and Paddle 3 for the right rear button. The binds are the roles `RightRear` and `LeftRear`, not those indexes. `RightRear` is spade and `LeftRear` is grenade, on elite (Paddle 1 and Paddle 2) and on the Edge (Paddle 3 and Paddle 4). A saved config that still says `Paddle1` or `Paddle2` is the same two roles. The footer keeps A, B, LB, RB, and Paddle 1 / Paddle 2: SDL already reports the south button as A on this HIDAPI map, and the marks are this port's own shapes.
+
+Confirm the sensor, then set the target for this boot:
+
+```bash
+cat /run/armada/gyro.env
+sudo inputplumber device 0 targets set ds5-edge keyboard mouse
+inputplumber device 0 targets list
+```
+
+The gamepad row has to be `ds5-edge`, with no `xbox-elite` beside it. `gyro.env` is `INPUTPLUMBER_FASTRPC=1` on this device. After the game starts:
+
+```bash
+grep -F 'Gyro sensor:' ~/.local/share/openspades/Resources/SystemMessages.log
+```
+
+`present` with `054c:0df2` and a non-zero rate means the sample reached SDL. `absent` means this build will not aim from motion. To keep that target across a reboot, `sudo ./tools/rp6-rear-buttons.sh install ds5-edge`.
+
+`cg_gyroMode` is `0` off, `1` always, `2` while the aim-down-sights bind is held, `3` toggle, `4` hold. The hold and the toggle use `cg_padGyro`, which starts unbound. `cg_gyroSpace` `0` is the SDL axes (yaw is Y, pitch is X). `1` takes yaw around the accelerometer's up axis. `cg_gyroSensitivity` multiplies the sensor rate. `1` turns the view at the same rate the controller is rotating, in radians, and does not go through the mouse curve. Aiming down sights still divides by the zoom scale. A rate quieter than `cg_gyroDeadzone` (rad/s, default `0.02`) is dropped after the rest bias is removed. The bias is the average of samples under `0.05` rad/s once they have lasted `0.4` s. `cg_gyroSmooth` blends toward the new rate (`0` is off). Invert is `cg_gyroInvertYaw` and `cg_gyroInvertPitch`. Setup lists these on the controller tab. Nothing in that path runs when the open controller has no gyro sensor.
+
 ## Framerate log
 
 `cg_stats` draws the current fps on the HUD. `r_debugTiming` and `r_debugTimingOutputLog` time individual GPU passes. Neither keeps an average, a 1% low, or frame-time percentiles, and neither writes a line you can copy without a keyboard. `cg_fpsLog` does. `0` is off. A positive value is the seconds between log lines.

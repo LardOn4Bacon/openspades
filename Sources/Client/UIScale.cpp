@@ -115,9 +115,9 @@ namespace spades {
 					return "D-pad left";
 				if (token == "DPadRight")
 					return "D-pad right";
-				if (token == "Paddle1")
+				if (token == "Paddle1" || token == "RightRear")
 					return "Paddle 1";
-				if (token == "Paddle2")
+				if (token == "Paddle2" || token == "LeftRear")
 					return "Paddle 2";
 				if (token == "Paddle3")
 					return "Paddle 3";

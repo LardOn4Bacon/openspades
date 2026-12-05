@@ -193,6 +193,9 @@ namespace spades {
 				case SDL_JOYBUTTONUP:
 				case SDL_JOYAXISMOTION:
 				case SDL_JOYHATMOTION:
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+				case SDL_CONTROLLERSENSORUPDATE:
+#endif
 					gamepad.HandleEvent(event, view);
 					break;
 				default: break;
@@ -499,6 +502,22 @@ namespace spades {
 			// Wayland still opens its keyboard when SDL_StartTextInput enables
 			// text-input-v3, so text input stays off until a field is opened.
 			SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
+#ifdef SDL_HINT_JOYSTICK_HIDAPI
+			SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "1");
+#endif
+#ifdef SDL_HINT_JOYSTICK_HIDAPI_PS5
+			SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
+#endif
+#ifdef SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE
+			// A missed first report leaves the Edge in simple mode, which does not
+			// register sensors. This hint's callback turns enhanced mode on.
+			SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
+#endif
+#ifdef SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK
+			// SDL 2.32.10 parses gyro only for the Steam Deck id 28de:1205. The hint
+			// has to be set before SDL_INIT_GAMECONTROLLER.
+			SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK, "1");
+#endif
 			SPLog("SDL_ENABLE_SCREEN_KEYBOARD=0 (set before text input; Wayland "
 			      "still follows SDL_StartTextInput)");
 			SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);

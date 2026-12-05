@@ -20,6 +20,7 @@
 
 #include "GamepadChoice.h"
 #include "GamepadInput.h"
+#include "PadRole.h"
 
 #include <cctype>
 #include <cmath>
@@ -43,10 +44,10 @@ DEFINE_SPADES_SETTING(cg_padSprint, "LeftStick");
 DEFINE_SPADES_SETTING(cg_padReload, "X");
 DEFINE_SPADES_SETTING(cg_padToolNext, "Y");
 DEFINE_SPADES_SETTING(cg_padToolPrev, "");
-DEFINE_SPADES_SETTING(cg_padToolSpade, "RightStick,Paddle1");
-DEFINE_SPADES_SETTING(cg_padToolBlock, "Paddle3");
-DEFINE_SPADES_SETTING(cg_padToolWeapon, "Paddle4");
-DEFINE_SPADES_SETTING(cg_padToolGrenade, "Paddle2");
+DEFINE_SPADES_SETTING(cg_padToolSpade, "RightStick,RightRear");
+DEFINE_SPADES_SETTING(cg_padToolBlock, "");
+DEFINE_SPADES_SETTING(cg_padToolWeapon, "");
+DEFINE_SPADES_SETTING(cg_padToolGrenade, "LeftRear");
 DEFINE_SPADES_SETTING(cg_padPalettePrev, "LeftShoulder");
 DEFINE_SPADES_SETTING(cg_padPaletteNext, "RightShoulder");
 DEFINE_SPADES_SETTING(cg_padPaletteLeft, "DPadLeft");
@@ -60,6 +61,15 @@ DEFINE_SPADES_SETTING(cg_gamepadSensitivity, "1.2");
 DEFINE_SPADES_SETTING(cg_gamepadDeadzone, "0.18");
 DEFINE_SPADES_SETTING(cg_gamepadAimExponent, "1.7");
 DEFINE_SPADES_SETTING(cg_gamepadSwapSticks, "0");
+// 0 off, 1 always, 2 while aiming, 3 toggle, 4 ratchet (held). Empty button until a layout binds one.
+DEFINE_SPADES_SETTING(cg_gyroMode, "0");
+DEFINE_SPADES_SETTING(cg_gyroSensitivity, "1");
+DEFINE_SPADES_SETTING(cg_gyroDeadzone, "0.02");
+DEFINE_SPADES_SETTING(cg_gyroSmooth, "0.25");
+DEFINE_SPADES_SETTING(cg_gyroInvertYaw, "0");
+DEFINE_SPADES_SETTING(cg_gyroInvertPitch, "0");
+DEFINE_SPADES_SETTING(cg_gyroSpace, "0");
+DEFINE_SPADES_SETTING(cg_padGyro, "");
 
 SPADES_SETTING(cg_keyAttack);
 SPADES_SETTING(cg_keyAltAttack);
@@ -231,8 +241,44 @@ namespace spades {
 			}
 			pads.push_back(pad);
 			g_openGamepads++;
+			sensor = GyroSample{};
+			gyroFilter = GyroFilter{};
+			sensorMs = 0;
+			gyroToggle = false;
+			adsHeld = false;
+			ratchetHeld = false;
+			EnableSensors(pad);
 			debugText = std::string("Controller: ") + SDL_GameControllerName(pad);
 			g_padDebugText = debugText;
+		}
+
+		void GamepadInput::EnableSensors(SDL_GameController *pad) {
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+			bool gyro = SDL_GameControllerHasSensor(pad, SDL_SENSOR_GYRO) == SDL_TRUE;
+			bool accel = SDL_GameControllerHasSensor(pad, SDL_SENSOR_ACCEL) == SDL_TRUE;
+			if (gyro)
+				SDL_GameControllerSetSensorEnabled(pad, SDL_SENSOR_GYRO, SDL_TRUE);
+			if (accel)
+				SDL_GameControllerSetSensorEnabled(pad, SDL_SENSOR_ACCEL, SDL_TRUE);
+			float rate = 0.f;
+			if (gyro)
+				rate = SDL_GameControllerGetSensorDataRate(pad, SDL_SENSOR_GYRO);
+			const char *name = SDL_GameControllerName(pad);
+			unsigned vid = SDL_GameControllerGetVendor(pad);
+			unsigned pid = SDL_GameControllerGetProduct(pad);
+			// The Linux joystick backend registers a gyro it found on a second
+			// evdev node with rate 0 (SDL_sysjoystick.c). That is "rate unknown",
+			// not a dead sensor. The PS5 HIDAPI path reports 250 or 1000.
+			if (gyro && !(rate > 0.f))
+				SPLog("Gyro sensor: present (%s, %04x:%04x, rate unknown)",
+				      name != nullptr ? name : "unknown", vid, pid);
+			else
+				SPLog("Gyro sensor: %s (%s, %04x:%04x, %.0f Hz)", gyro ? "present" : "absent",
+				      name != nullptr ? name : "unknown", vid, pid, rate);
+#else
+			(void)pad;
+			SPLog("Controller sensors: gyro no, accel no");
+#endif
 		}
 
 		void GamepadInput::CloseJoystick(Sint32 instanceId) {
@@ -268,18 +314,12 @@ namespace spades {
 			return nullptr;
 		}
 
+		bool GamepadInput::SpecMatches(const std::string &spec, const std::string &token) {
+			return PadSpecMatches(spec, token);
+		}
+
 		bool GamepadInput::SpecHasToken(const std::string &spec, const std::string &token) {
-			std::stringstream stream(spec);
-			std::string part;
-			while (std::getline(stream, part, ',')) {
-				std::size_t begin = part.find_first_not_of(" \t");
-				if (begin == std::string::npos)
-					continue;
-				std::size_t end = part.find_last_not_of(" \t");
-				if (part.substr(begin, end - begin + 1) == token)
-					return true;
-			}
-			return false;
+			return PadSpecHasToken(spec, token);
 		}
 
 		std::string GamepadInput::InputForKeySetting(const std::string &setting) {
@@ -312,11 +352,19 @@ namespace spades {
 			leftTrigger = false;
 			rightTrigger = false;
 			moveNegX = movePosX = moveNegY = movePosY = false;
+			adsHeld = false;
+			ratchetHeld = false;
 		}
 
 		void GamepadInput::DispatchToken(View &view, const std::string &token, bool down) {
+			// A role-bearing button is that role and not also its raw paddle index.
+			std::string event = token;
+			if (SDL_GameController *pad = Active())
+				event = EventTokenForButton(SDL_GameControllerGetVendor(pad),
+				                            SDL_GameControllerGetProduct(pad), token);
+			auto hit = [&](const std::string &spec) { return SpecMatches(spec, event); };
 			auto fire = [&](spades::Settings::ItemHandle &pad, spades::Settings::ItemHandle &key) {
-				if (SpecHasToken((std::string)pad, token))
+				if (hit((std::string)pad))
 					PressActionKey(view, InputForKeySetting((std::string)key), down);
 			};
 			fire(cg_padAttack, cg_keyAttack);
@@ -336,13 +384,22 @@ namespace spades {
 			fire(cg_padLimbo, cg_keyLimbo);
 			fire(cg_padScoreboard, cg_keyScoreboard);
 			fire(cg_padToggleStats, cg_keyToggleStats);
-			if (SpecHasToken((std::string)cg_padToolNext, token) && down)
+			if (SpecHasToken((std::string)cg_padToolNext, event) && down)
 				view.KeyEvent("PadToolNext", true);
-			if (SpecHasToken((std::string)cg_padToolPrev, token) && down)
+			if (SpecHasToken((std::string)cg_padToolPrev, event) && down)
 				view.KeyEvent("PadToolPrev", true);
-			if (SpecHasToken((std::string)cg_padMenu, token) && down)
+			if (SpecHasToken((std::string)cg_padMenu, event) && down)
 				view.KeyEvent("Escape", true);
 			fire(cg_padMisc1, cg_keyToggleStats);
+			if (hit((std::string)cg_padAltAttack))
+				adsHeld = down;
+			if (hit((std::string)cg_padGyro)) {
+				int mode = (int)cg_gyroMode;
+				if (mode == static_cast<int>(GyroMode::Ratchet))
+					ratchetHeld = down;
+				if (mode == static_cast<int>(GyroMode::Toggle) && down)
+					gyroToggle = !gyroToggle;
+			}
 		}
 
 		void GamepadInput::SendNav(View &view, int x, int y) {
@@ -445,6 +502,34 @@ namespace spades {
 					sens = 1.f;
 				if (aimX != 0.f || aimY != 0.f)
 					view.MouseEvent(aimX * 900.f * sens * dt, aimY * 900.f * sens * dt);
+				float lookDt = dt;
+				if (lookDt > 0.05f)
+					lookDt = 0.05f;
+				GyroSample sample = sensor;
+				if (sensorMs == 0 || SDL_GetTicks() - sensorMs > 150)
+					sample.hasGyro = false;
+				GyroConfig gyro;
+				int mode = (int)cg_gyroMode;
+				if (mode < 0 || mode > static_cast<int>(GyroMode::Ratchet))
+					mode = 0;
+				gyro.mode = static_cast<GyroMode>(mode);
+				gyro.space = (int)cg_gyroSpace != 0 ? GyroSpace::Player : GyroSpace::Local;
+				gyro.sensitivity = (float)cg_gyroSensitivity;
+				gyro.deadzone = (float)cg_gyroDeadzone;
+				gyro.smooth = (float)cg_gyroSmooth;
+				gyro.invertYaw = (int)cg_gyroInvertYaw != 0;
+				gyro.invertPitch = (int)cg_gyroInvertPitch != 0;
+				// Sample the trigger before the step. The edge below runs later in
+				// this frame, so a latched adsHeld would miss the press frame.
+				bool triggerDown = AxisValue(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 0.45f;
+				bool altIsTrigger = SpecHasToken((std::string)cg_padAltAttack, "LeftTrigger");
+				gyro.adsHeld = GyroAdsHeld(altIsTrigger, triggerDown, adsHeld);
+				gyro.ratchetHeld = ratchetHeld;
+				gyro.toggledOn = gyroToggle;
+				// Sensitivity 1 keeps the view's yaw rate equal to the sensor's, in radians.
+				AimPixels look = GyroAimStep(sample, gyro, gyroFilter, lookDt, 1.f);
+				if (look.x != 0.f || look.y != 0.f)
+					view.LookRadians(look.x, look.y, true);
 			}
 
 			auto digital = [&](float axis, const std::string &negKey, const std::string &posKey,
@@ -501,6 +586,29 @@ namespace spades {
 				CloseJoystick(event.jdevice.which);
 				return;
 			}
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+			if (event.type == SDL_CONTROLLERSENSORUPDATE) {
+				SDL_GameController *pad = Active();
+				SDL_Joystick *joy = pad ? SDL_GameControllerGetJoystick(pad) : nullptr;
+				if (!joy || SDL_JoystickInstanceID(joy) != event.csensor.which)
+					return;
+				float *dest = nullptr;
+				if (event.csensor.sensor == SDL_SENSOR_GYRO) {
+					dest = sensor.gyro;
+					sensor.hasGyro = true;
+				} else if (event.csensor.sensor == SDL_SENSOR_ACCEL) {
+					dest = sensor.accel;
+					sensor.hasAccel = true;
+				}
+				if (!dest)
+					return;
+				dest[0] = event.csensor.data[0];
+				dest[1] = event.csensor.data[1];
+				dest[2] = event.csensor.data[2];
+				sensorMs = SDL_GetTicks();
+				return;
+			}
+#endif
 			if (event.type == SDL_JOYAXISMOTION || event.type == SDL_JOYHATMOTION) {
 				const char *name = nullptr;
 				SDL_JoystickID instance = event.type == SDL_JOYAXISMOTION ? event.jaxis.which
@@ -625,11 +733,18 @@ namespace spades {
 				if (bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON)
 					joyIndex = bind.value.button;
 			}
-			SPLog("Gamepad '%s' button %s (sdl %d, joy %d) %s", name, token, event.cbutton.button,
-			      joyIndex, down ? "down" : "up");
-			debugText = std::string("Controller: ") + name + "\nLast button: " + token +
-			            " (sdl " + std::to_string(event.cbutton.button) + ", joy " +
-			            std::to_string(joyIndex) + ") " + (down ? "down" : "up");
+			const char *roleName = nullptr;
+			if (pad)
+				roleName = RearRoleToken(RearRoleForButton(SDL_GameControllerGetVendor(pad),
+				                                           SDL_GameControllerGetProduct(pad),
+				                                           event.cbutton.button));
+			SPLog("Gamepad '%s' button %s role %s (sdl %d, joy %d) %s", name, token,
+			      roleName != nullptr ? roleName : "-", event.cbutton.button, joyIndex,
+			      down ? "down" : "up");
+			debugText = std::string("Controller: ") + name + "\nLast button: " +
+			            (roleName != nullptr ? roleName : token) + " (sdl " +
+			            std::to_string(event.cbutton.button) + ", joy " + std::to_string(joyIndex) +
+			            ") " + (down ? "down" : "up");
 			g_padDebugText = debugText;
 
 			if (g_padBindCapture) {
@@ -638,7 +753,8 @@ namespace spades {
 					return;
 				}
 				if (down)
-					view.KeyEvent(std::string("PadBtn:") + token, true);
+					view.KeyEvent(std::string("PadBtn:") + (roleName != nullptr ? roleName : token),
+					              true);
 				return;
 			}
 

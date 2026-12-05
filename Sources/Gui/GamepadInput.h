@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "GyroAim.h"
 #include <Imports/SDL.h>
 
 namespace spades {
@@ -42,6 +43,12 @@ namespace spades {
 			bool leftTrigger = false;
 			bool rightTrigger = false;
 			bool moveNegX = false, movePosX = false, moveNegY = false, movePosY = false;
+			bool adsHeld = false;
+			bool ratchetHeld = false;
+			bool gyroToggle = false;
+			GyroSample sensor;
+			GyroFilter gyroFilter;
+			Uint32 sensorMs = 0;
 			std::vector<std::string> heldKeys;
 			std::string debugText = "No gamepad opened yet.";
 
@@ -52,11 +59,13 @@ namespace spades {
 			void SendNav(View &view, int x, int y);
 			void PollMenu(View &view, float dt);
 			void PollGame(View &view, float dt);
+			void EnableSensors(SDL_GameController *pad);
 			void DispatchToken(View &view, const std::string &token, bool down);
 			void PressActionKey(View &view, const std::string &key, bool down);
 			void ReleaseHeld(View &view);
 			static std::string InputForKeySetting(const std::string &setting);
 			static bool SpecHasToken(const std::string &spec, const std::string &token);
+			static bool SpecMatches(const std::string &spec, const std::string &token);
 
 		public:
 			~GamepadInput();

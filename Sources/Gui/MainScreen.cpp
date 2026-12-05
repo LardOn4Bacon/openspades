@@ -118,6 +118,19 @@ namespace spades {
 			return true;
 		}
 
+		void MainScreen::LookRadians(float yaw, float pitch, bool respectZoom) {
+			SPADES_MARK_FUNCTION();
+			if (subview)
+				subview->LookRadians(yaw, pitch, respectZoom);
+		}
+
+		bool MainScreen::CopyViewAngles(float &yaw, float &pitch) {
+			SPADES_MARK_FUNCTION();
+			if (!subview)
+				return false;
+			return subview->CopyViewAngles(yaw, pitch);
+		}
+
 		void MainScreen::MouseEvent(float x, float y) {
 			SPADES_MARK_FUNCTION();
 			if (subview) {

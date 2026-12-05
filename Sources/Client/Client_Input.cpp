@@ -203,6 +203,54 @@ namespace spades {
 			}
 		}
 
+		void Client::LookRadians(float yaw, float pitch, bool respectZoom) {
+			SPADES_MARK_FUNCTION();
+
+			if (IsLimboViewActive())
+				return;
+
+			if (GetCameraMode() != ClientCameraMode::FirstPersonLocal) {
+				MouseEvent(yaw / 0.003f, pitch / 0.003f);
+				return;
+			}
+
+			SPAssert(world);
+			SPAssert(world->GetLocalPlayer());
+			Player &p = world->GetLocalPlayer().value();
+			if (!p.IsAlive())
+				return;
+			if (respectZoom) {
+				float zoom = GetAimDownZoomScale();
+				if (zoom > 0.f) {
+					yaw /= zoom;
+					pitch /= zoom;
+				}
+				float aimDownState = GetAimDownState();
+				if (aimDownState > 0.f) {
+					float scale = powf((float)cg_zoomedMouseSensScale, aimDownState);
+					yaw *= scale;
+					pitch *= scale;
+				}
+			}
+			p.Turn(yaw, pitch);
+		}
+
+		bool Client::CopyViewAngles(float &yaw, float &pitch) {
+			SPADES_MARK_FUNCTION();
+			if (!world || IsLimboViewActive())
+				return false;
+			stmp::optional<Player &> player = world->GetLocalPlayer();
+			if (!player || !player->IsAlive())
+				return false;
+			if (GetCameraMode() != ClientCameraMode::FirstPersonLocal)
+				return false;
+			Vector3 front = player->GetFront();
+			float horiz = sqrtf(front.x * front.x + front.y * front.y);
+			yaw = atan2f(front.y, front.x);
+			pitch = atan2f(front.z, horiz);
+			return true;
+		}
+
 		void Client::WheelEvent(float x, float y) {
 			SPADES_MARK_FUNCTION();
 
