@@ -668,6 +668,14 @@ if ! grep -F 'Phase first-frame' "$log" "$msg"; then
 	echo "launcher run did not time the first world frames." >&2
 	exit 1
 fi
+if ! grep -F 'Display size:' "$log" "$msg"; then
+	echo "launcher run did not log window and drawable size." >&2
+	exit 1
+fi
+if ! grep -E 'Join load total [0-9]+\.[0-9][0-9] ms' "$log" "$msg"; then
+	echo "launcher run did not log join load time." >&2
+	exit 1
+fi
 if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg"; then
 	echo "launcher run produced a GL error." >&2
 	exit 1

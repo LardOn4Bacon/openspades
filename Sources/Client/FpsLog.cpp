@@ -21,11 +21,42 @@ namespace spades {
 			}
 		} // namespace
 
+		void FpsLog::Arm() {
+			if (armed)
+				return;
+			armed = true;
+			armTime = std::chrono::steady_clock::now();
+		}
+
+		void FpsLog::BeginPlay() {
+			if (playing)
+				return;
+			playing = true;
+			haveStamp = false;
+			window.clear();
+			session.clear();
+			windowTime = 0.f;
+			if (!armed)
+				return;
+			double ms = std::chrono::duration<double, std::milli>(
+			              std::chrono::steady_clock::now() - armTime)
+			              .count();
+			SPLog("Join load total %.2f ms", ms);
+		}
+
 		void FpsLog::Frame() {
 			float interval = LogInterval();
 			auto now = std::chrono::steady_clock::now();
 			if (!(interval > 0.f)) {
 				haveStamp = false;
+				return;
+			}
+			if (!playing) {
+				if (!noted) {
+					noted = true;
+					SPLog("FPS stats clock: steady_clock");
+					SPLog("FPS stats logging every %.1f s", interval);
+				}
 				return;
 			}
 			if (!haveStamp) {

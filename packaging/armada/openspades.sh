@@ -52,6 +52,10 @@ renderer=${OPENSPADES_RENDERER:-gl}
 fullscreen=${OPENSPADES_FULLSCREEN:-1}
 video_width=${OPENSPADES_WIDTH:-1920}
 video_height=${OPENSPADES_HEIGHT:-1080}
+# 1 asks SDL for a high-DPI backbuffer (native pixels when the compositor
+# scales). 0 leaves the backbuffer at the logical window size.
+highdpi=${OPENSPADES_HIGHDPI:-1}
+export OPENSPADES_HIGHDPI="$highdpi"
 set_cfg() {
 	key=$1
 	val=$2
@@ -242,6 +246,7 @@ EOF
 
 export LD_LIBRARY_PATH="$ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 echo "Renderer: $renderer"
+echo "High-DPI backbuffer: $OPENSPADES_HIGHDPI"
 echo "WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:-unset}"
 echo "DISPLAY: ${DISPLAY:-unset}"
 echo "XAUTHORITY: ${XAUTHORITY:-unset}"

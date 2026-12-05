@@ -207,6 +207,7 @@ namespace spades {
 			SPADES_MARK_FUNCTION();
 			SPLog("Initializing...");
 			SPLog("Client renderer %p", static_cast<void *>(renderer.GetPointerOrNull()));
+			fpsLog.Arm();
 
 			renderer->SetFogDistance(128.f);
 			renderer->SetFogColor(MakeVector3(.8f, 1.f, 1.f));
@@ -629,8 +630,12 @@ namespace spades {
 			if (world && timedWorldFrames < 20) {
 				char label[64];
 				std::snprintf(label, sizeof(label), "first-frame %d", ++timedWorldFrames);
-				PhaseTimer firstFrame(label);
-				DrawScene();
+				{
+					PhaseTimer firstFrame(label);
+					DrawScene();
+				}
+				if (timedWorldFrames == 1)
+					fpsLog.BeginPlay();
 			} else {
 				DrawScene();
 			}
