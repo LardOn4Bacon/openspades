@@ -17,6 +17,7 @@
  along with OpenSpades.  If not, see <http://www.gnu.org/licenses/>.
 
  */
+#include <chrono>
 #include <exception>
 
 #include "GameMap.h"
@@ -35,6 +36,7 @@ namespace spades {
 			// The following fields are mutually exclusive.
 			std::exception_ptr exceptionThrown;
 			Handle<GameMap> gameMap;
+			double decodeMs = 0.0;
 		};
 
 		struct GameMapLoader::Decoder : public IRunnable {
@@ -49,6 +51,7 @@ namespace spades {
 
 				auto result = stmp::make_unique<Result>();
 
+				auto started = std::chrono::steady_clock::now();
 				try {
 					DeflateStream inflate(rawDataReader.get(), CompressModeDecompress, false);
 
@@ -60,6 +63,9 @@ namespace spades {
 					// Capture the current exception
 					result->exceptionThrown = std::current_exception();
 				}
+				result->decodeMs = std::chrono::duration<double, std::milli>(
+				                     std::chrono::steady_clock::now() - started)
+				                     .count();
 
 				// Send back the result
 				parent.resultCell.store(std::move(result));
@@ -134,6 +140,10 @@ namespace spades {
 
 			std::unique_ptr<Result> result = resultCell.take();
 			SPAssert(result);
+
+			// Logged on the caller thread. Load itself runs on the decoder thread,
+			// and LogMessage is not thread-safe.
+			SPLog("Phase map-decode %.2f ms", result->decodeMs);
 
 			if (result->gameMap) {
 				return std::move(result->gameMap);

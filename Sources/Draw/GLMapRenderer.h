@@ -59,6 +59,8 @@ namespace spades {
 
 			int numChunkWidth, numChunkHeight;
 			int numChunkDepth, numChunks;
+			int timedRealize = 0;
+			int timedSunlight = 0;
 
 			inline int GetChunkIndex(int x, int y, int z) {
 				return (x * numChunkHeight + y) * numChunkDepth + z;

@@ -31,6 +31,7 @@
 #include "Fonts.h"
 #include <Core/FileManager.h>
 #include <Core/IStream.h>
+#include <Core/PhaseTimer.h>
 #include <Core/Settings.h>
 #include <Core/Strings.h>
 
@@ -261,6 +262,7 @@ namespace spades {
 			world.reset(w);
 			if (world) {
 				SPLog("World set");
+				timedWorldFrames = 0;
 
 				// initialize player view objects
 				clientPlayers.resize(world->GetNumPlayerSlots());
@@ -275,8 +277,11 @@ namespace spades {
 
 				world->SetListener(this);
 				map = world->GetMap();
-				renderer->SetGameMap(map);
-				audioDevice->SetGameMap(map.GetPointerOrNull());
+				{
+					PhaseTimer setMap("set-game-map");
+					renderer->SetGameMap(map);
+					audioDevice->SetGameMap(map.GetPointerOrNull());
+				}
 				NetLog("------ World Loaded ------");
 			} else {
 
@@ -338,7 +343,13 @@ namespace spades {
 
 		/** Initiate an initialization which likely to take some time */
 		void Client::DoInit() {
-			renderer->Init();
+			PhaseTimer clientInit("client-init");
+			{
+				PhaseTimer rendererInit("renderer-init");
+				renderer->Init();
+			}
+			{
+			PhaseTimer assets("asset-register");
 			SmokeSpriteEntity::Preload(renderer.GetPointerOrNull());
 
 			renderer->RegisterImage("Textures/Fluid.png");
@@ -425,6 +436,7 @@ namespace spades {
 			renderer->RegisterImage("Gfx/HurtRing2.png");
 			renderer->RegisterImage("Gfx/Intel.png");
 			audioDevice->RegisterSound("Sounds/Feedback/Chat.opus");
+			}
 
 			if (mumbleLink.init())
 				SPLog("Mumble linked");
@@ -438,6 +450,7 @@ namespace spades {
 			bool offline = offlineWorld != nullptr && offlineWorld[0] != '\0' &&
 			               offlineWorld[0] != '0';
 			if (!offline) {
+				PhaseTimer connectPhase("connect");
 				SPLog("Started connecting to '%s'", hostname.ToString(true).c_str());
 				ServiceMapDelay();
 				net = stmp::make_unique<NetClient>(this);
@@ -507,7 +520,7 @@ namespace spades {
 
 			lastFrameDt = dt;
 			fpsCounter.MarkFrame();
-			fpsLog.Frame(dt);
+			fpsLog.Frame();
 
 			if (frameToRendererInit > 0) {
 				// waiting for renderer initialization
@@ -613,7 +626,14 @@ namespace spades {
 			}
 
 			// render scene
-			DrawScene();
+			if (world && timedWorldFrames < 20) {
+				char label[64];
+				std::snprintf(label, sizeof(label), "first-frame %d", ++timedWorldFrames);
+				PhaseTimer firstFrame(label);
+				DrawScene();
+			} else {
+				DrawScene();
+			}
 
 			// draw 2d
 			Draw2D();
@@ -636,7 +656,11 @@ namespace spades {
 				testMap = "Maps/Title.vxl";
 			SPLog("Offline world loading %s", testMap);
 			std::unique_ptr<IStream> stream(FileManager::OpenForReading(testMap));
-			Handle<GameMap> gameMap(GameMap::Load(stream.get()), false);
+			Handle<GameMap> gameMap;
+			{
+				PhaseTimer offlineLoad("map-decode");
+				gameMap = Handle<GameMap>(GameMap::Load(stream.get()), false);
+			}
 
 			auto properties = std::make_shared<GameProperties>(ProtocolVersion::v075);
 			World *w = new World(properties);

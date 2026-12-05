@@ -32,7 +32,10 @@
 #include "IGLDevice.h"
 #include <Client/GameMap.h>
 #include <Core/Debug.h>
+#include <Core/PhaseTimer.h>
 #include <Core/Settings.h>
+
+#include <cstdio>
 
 namespace spades {
 	namespace draw {
@@ -139,6 +142,13 @@ namespace spades {
 		void GLMapRenderer::Realize() {
 			GLProfiler::Context profiler(renderer.GetGLProfiler(), "Map Chunks");
 
+			char label[64];
+			int n = ++timedRealize;
+			bool log = n <= 20;
+			if (log)
+				std::snprintf(label, sizeof(label), "map-realize %d", n);
+			PhaseTimer timed(log ? label : "", log);
+
 			Vector3 eye = renderer.GetSceneDef().viewOrigin;
 			RealizeChunks(eye);
 		}
@@ -184,6 +194,13 @@ namespace spades {
 
 		void GLMapRenderer::RenderSunlightPass() {
 			SPADES_MARK_FUNCTION();
+
+			char label[64];
+			int n = ++timedSunlight;
+			bool log = n <= 20;
+			if (log)
+				std::snprintf(label, sizeof(label), "map-sunlight %d", n);
+			PhaseTimer timed(log ? label : "", log);
 
 			GLProfiler::Context profiler(renderer.GetGLProfiler(), "Map");
 

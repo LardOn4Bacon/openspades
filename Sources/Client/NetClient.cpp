@@ -37,6 +37,7 @@
 #include "World.h"
 #include <Core/CP437.h>
 #include <Core/Debug.h>
+#include <Core/PhaseTimer.h>
 #include <Core/DeflateStream.h>
 #include <Core/Exception.h>
 #include <Core/Math.h>
@@ -1796,9 +1797,13 @@ namespace spades {
 			mapLoadMonitor.reset();
 
 			SPLog("Waiting for the game map decoding to complete...");
-			mapLoader->MarkEOF();
-			mapLoader->WaitComplete();
-			GameMap *map = mapLoader->TakeGameMap().Unmanage();
+			GameMap *map;
+			{
+				PhaseTimer wait("map-decode-wait");
+				mapLoader->MarkEOF();
+				mapLoader->WaitComplete();
+				map = mapLoader->TakeGameMap().Unmanage();
+			}
 			SPLog("The game map was decoded successfully.");
 
 			// now initialize world
@@ -1812,6 +1817,7 @@ namespace spades {
 			SPAssert(GetWorld());
 
 			SPLog("World loaded. Processing saved packets (%d)...", (int)savedPackets.size());
+			PhaseTimer saved("saved-packets");
 
 			std::fill(savedPlayerTeam.begin(), savedPlayerTeam.end(), -1);
 
