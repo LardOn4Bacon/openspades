@@ -276,6 +276,8 @@ grep -F 'Gyro sensor:' ~/.local/share/openspades/Resources/SystemMessages.log
 
 `cg_gyroMode` is `0` off, `1` always, `2` while the aim-down-sights bind is held, `3` toggle, `4` hold. The hold and the toggle use `cg_padGyro`, which starts unbound. `cg_gyroSpace` `0` is the SDL axes (yaw is Y, pitch is X). `1` takes yaw around the accelerometer's up axis. `cg_gyroSensitivity` multiplies the sensor rate. `1` turns the view at the same rate the controller is rotating, in radians, and does not go through the mouse curve. Aiming down sights still divides by the zoom scale. A rate quieter than `cg_gyroDeadzone` (rad/s, default `0.02`) is dropped after the rest bias is removed. The bias is the average of samples under `0.05` rad/s once they have lasted `0.4` s. `cg_gyroSmooth` blends toward the new rate (`0` is off). Invert is `cg_gyroInvertYaw` and `cg_gyroInvertPitch`. Setup lists these on the controller tab. Nothing in that path runs when the open controller has no gyro sensor.
 
+`cg_flickStick` `1` takes the right stick off the shaped look curve. Tilting it past `cg_flickThreshold` (default `0.9`) turns by the stick's angle from forward, spread over `cg_flickTime` seconds (default `0.1`) with the ease-out from Jibb Smart's flick-stick article. Rotating the stick after that adds the change in angle on that frame. Gyro still supplies pitch and the small yaw. `0` leaves the stick on the old look curve.
+
 ## Framerate log
 
 `cg_stats` draws the current fps on the HUD. `r_debugTiming` and `r_debugTimingOutputLog` time individual GPU passes. Neither keeps an average, a 1% low, or frame-time percentiles, and neither writes a line you can copy without a keyboard. `cg_fpsLog` does. `0` is off. A positive value is the seconds between log lines.

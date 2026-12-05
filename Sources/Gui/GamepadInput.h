@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "FlickStick.h"
 #include "GyroAim.h"
 #include <Imports/SDL.h>
 
@@ -48,6 +49,7 @@ namespace spades {
 			bool gyroToggle = false;
 			GyroSample sensor;
 			GyroFilter gyroFilter;
+			FlickStick flickStick;
 			Uint32 sensorMs = 0;
 			std::vector<std::string> heldKeys;
 			std::string debugText = "No gamepad opened yet.";
