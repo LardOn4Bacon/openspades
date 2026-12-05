@@ -61,6 +61,22 @@ namespace spades {
 			helper->ConsoleScreenDestroyed();
 		}
 
+		void ConsoleScreen::LookRadians(float yaw, float pitch, bool respectZoom) {
+			SPADES_MARK_FUNCTION();
+			// The runner's view is this screen. Mouse look is forwarded below.
+			// Gyro and the flick stick use LookRadians, so it has to follow the
+			// same path or the turn never reaches the player.
+			if (!ShouldInterceptInput())
+				subview->LookRadians(yaw, pitch, respectZoom);
+		}
+
+		bool ConsoleScreen::CopyViewAngles(float &yaw, float &pitch) {
+			SPADES_MARK_FUNCTION();
+			if (ShouldInterceptInput())
+				return false;
+			return subview->CopyViewAngles(yaw, pitch);
+		}
+
 		void ConsoleScreen::MouseEvent(float x, float y) {
 			SPADES_MARK_FUNCTION();
 

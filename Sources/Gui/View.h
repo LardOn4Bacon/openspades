@@ -43,6 +43,13 @@ namespace spades {
 				(void)pitch;
 				(void)respectZoom;
 			}
+			// Player yaw and pitch in radians, the same angles Player::Turn adds to.
+			// False when this view has no first-person player.
+			virtual bool CopyViewAngles(float &yaw, float &pitch) {
+				(void)yaw;
+				(void)pitch;
+				return false;
+			}
 			virtual void KeyEvent(const std::string &, bool down) {}
 			virtual void TextInputEvent(const std::string &) {}
 			virtual void TextEditingEvent(const std::string &, int start, int len) {}

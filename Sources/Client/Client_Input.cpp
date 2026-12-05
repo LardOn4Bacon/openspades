@@ -235,6 +235,22 @@ namespace spades {
 			p.Turn(yaw, pitch);
 		}
 
+		bool Client::CopyViewAngles(float &yaw, float &pitch) {
+			SPADES_MARK_FUNCTION();
+			if (!world || IsLimboViewActive())
+				return false;
+			stmp::optional<Player &> player = world->GetLocalPlayer();
+			if (!player || !player->IsAlive())
+				return false;
+			if (GetCameraMode() != ClientCameraMode::FirstPersonLocal)
+				return false;
+			Vector3 front = player->GetFront();
+			float horiz = sqrtf(front.x * front.x + front.y * front.y);
+			yaw = atan2f(front.y, front.x);
+			pitch = atan2f(front.z, horiz);
+			return true;
+		}
+
 		void Client::WheelEvent(float x, float y) {
 			SPADES_MARK_FUNCTION();
 

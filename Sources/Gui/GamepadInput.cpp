@@ -266,8 +266,15 @@ namespace spades {
 			const char *name = SDL_GameControllerName(pad);
 			unsigned vid = SDL_GameControllerGetVendor(pad);
 			unsigned pid = SDL_GameControllerGetProduct(pad);
-			SPLog("Gyro sensor: %s (%s, %04x:%04x, %.0f Hz)", gyro ? "present" : "absent",
-			      name != nullptr ? name : "unknown", vid, pid, rate);
+			// The Linux joystick backend registers a gyro it found on a second
+			// evdev node with rate 0 (SDL_sysjoystick.c). That is "rate unknown",
+			// not a dead sensor. The PS5 HIDAPI path reports 250 or 1000.
+			if (gyro && !(rate > 0.f))
+				SPLog("Gyro sensor: present (%s, %04x:%04x, rate unknown)",
+				      name != nullptr ? name : "unknown", vid, pid);
+			else
+				SPLog("Gyro sensor: %s (%s, %04x:%04x, %.0f Hz)", gyro ? "present" : "absent",
+				      name != nullptr ? name : "unknown", vid, pid, rate);
 #else
 			(void)pad;
 			SPLog("Controller sensors: gyro no, accel no");

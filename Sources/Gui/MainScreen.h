@@ -63,6 +63,7 @@ namespace spades {
 
 			void MouseEvent(float x, float y) override;
 			void LookRadians(float yaw, float pitch, bool respectZoom) override;
+			bool CopyViewAngles(float &yaw, float &pitch) override;
 			void KeyEvent(const std::string &, bool down) override;
 			void TextInputEvent(const std::string &) override;
 			void TextEditingEvent(const std::string &, int start, int len) override;
