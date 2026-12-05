@@ -43,8 +43,10 @@ int main() {
 	Expect(aim.gyroMode == 2 && aim.gyroSpace == 1 && aim.flickStick == 0 && !aim.restoreBinds,
 	       "aim preset enables gyro only while aiming");
 
-	Expect(std::strcmp(Bind("cg_padToolSpade"), "RightStick,Paddle1") == 0, "spade stays on paddle 1");
-	Expect(std::strcmp(Bind("cg_padToolGrenade"), "Paddle2") == 0, "grenade stays on paddle 2");
+	Expect(std::strcmp(Bind("cg_padToolSpade"), "RightStick,RightRear") == 0,
+	       "spade stays on the right rear role");
+	Expect(std::strcmp(Bind("cg_padToolGrenade"), "LeftRear") == 0, "grenade stays on the left rear role");
+	Expect(std::strcmp(Bind("cg_padToolBlock"), "") == 0, "block has no rear index of its own");
 	Expect(std::strcmp(Bind("cg_padAttack"), "RightTrigger") == 0, "fire stays on the right trigger");
 	Expect(Bind("cg_padMissing") == nullptr, "unknown bind is absent");
 
