@@ -284,6 +284,7 @@ namespace spades {
 					renderer->SetGameMap(map);
 					audioDevice->SetGameMap(map.GetPointerOrNull());
 				}
+				SPLog("------ World Loaded ------");
 				NetLog("------ World Loaded ------");
 			} else {
 
@@ -944,6 +945,7 @@ namespace spades {
 			std::string outStr = EscapeControlCharacters(buf);
 
 			printf("%s", outStr.c_str());
+			fflush(stdout);
 
 			if (logStream) {
 				logStream->Write(outStr);
