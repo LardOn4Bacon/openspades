@@ -20,6 +20,9 @@
 
 #pragma once
 
+#include <sstream>
+#include <string>
+
 namespace spades {
 	namespace gui {
 		// The two gpio-keys rear buttons, named by side rather than by SDL's index.
@@ -58,6 +61,61 @@ namespace spades {
 				case RearRole::None: break;
 			}
 			return nullptr;
+		}
+
+		inline int PaddleIndexForToken(const std::string &token) {
+			if (token == "Paddle1")
+				return kSdlPaddle1;
+			if (token == "Paddle2")
+				return kSdlPaddle2;
+			if (token == "Paddle3")
+				return kSdlPaddle3;
+			if (token == "Paddle4")
+				return kSdlPaddle4;
+			return -1;
+		}
+
+		inline bool PadSpecHasToken(const std::string &spec, const std::string &token) {
+			std::stringstream stream(spec);
+			std::string part;
+			while (std::getline(stream, part, ',')) {
+				std::size_t begin = part.find_first_not_of(" \t");
+				if (begin == std::string::npos)
+					continue;
+				std::size_t end = part.find_last_not_of(" \t");
+				if (part.substr(begin, end - begin + 1) == token)
+					return true;
+			}
+			return false;
+		}
+
+		// RightRear still matches a config saved as Paddle1, and LeftRear matches Paddle2.
+		inline bool PadSpecMatches(const std::string &spec, const std::string &token) {
+			if (PadSpecHasToken(spec, token))
+				return true;
+			if (token == "RightRear" && PadSpecHasToken(spec, "Paddle1"))
+				return true;
+			if (token == "LeftRear" && PadSpecHasToken(spec, "Paddle2"))
+				return true;
+			return false;
+		}
+
+		// A rear-role button is dispatched as that role only. The raw SDL index is not
+		// also sent, so a saved Paddle3=Block does not fire on the Edge's right rear.
+		// Elite Paddle3 and Paddle4 are not roles, so those binds stay on the raw token.
+		inline std::string EventTokenForButton(unsigned vendor, unsigned product,
+		                                       const std::string &raw) {
+			int button = PaddleIndexForToken(raw);
+			if (button >= 0) {
+				if (const char *role = RearRoleToken(RearRoleForButton(vendor, product, button)))
+					return role;
+			}
+			return raw;
+		}
+
+		inline bool BindingFires(unsigned vendor, unsigned product, const std::string &raw,
+		                         const std::string &spec) {
+			return PadSpecMatches(spec, EventTokenForButton(vendor, product, raw));
 		}
 	}
 }

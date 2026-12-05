@@ -80,6 +80,14 @@ namespace spades {
 			return false;
 		}
 
+		// Mode Ads follows the alt-attack control on the frame it is held.
+		// When that control is the left trigger, the live axis is the hold.
+		// cg_holdAimDownSight only decides whether the weapon key toggles; it is
+		// not a second gate on the gyro. A button bind uses the latched edge.
+		inline bool GyroAdsHeld(bool altIsLeftTrigger, bool leftTriggerDown, bool latched) {
+			return altIsLeftTrigger ? leftTriggerDown : latched;
+		}
+
 		inline float GyroLength3(const float v[3]) {
 			return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 		}

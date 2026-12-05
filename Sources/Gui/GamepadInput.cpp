@@ -308,28 +308,11 @@ namespace spades {
 		}
 
 		bool GamepadInput::SpecMatches(const std::string &spec, const std::string &token) {
-			if (SpecHasToken(spec, token))
-				return true;
-			// A config saved against the elite indexes still means the two rear roles.
-			if (token == "RightRear" && SpecHasToken(spec, "Paddle1"))
-				return true;
-			if (token == "LeftRear" && SpecHasToken(spec, "Paddle2"))
-				return true;
-			return false;
+			return PadSpecMatches(spec, token);
 		}
 
 		bool GamepadInput::SpecHasToken(const std::string &spec, const std::string &token) {
-			std::stringstream stream(spec);
-			std::string part;
-			while (std::getline(stream, part, ',')) {
-				std::size_t begin = part.find_first_not_of(" \t");
-				if (begin == std::string::npos)
-					continue;
-				std::size_t end = part.find_last_not_of(" \t");
-				if (part.substr(begin, end - begin + 1) == token)
-					return true;
-			}
-			return false;
+			return PadSpecHasToken(spec, token);
 		}
 
 		std::string GamepadInput::InputForKeySetting(const std::string &setting) {
@@ -367,28 +350,12 @@ namespace spades {
 		}
 
 		void GamepadInput::DispatchToken(View &view, const std::string &token, bool down) {
-			std::string role;
-			if (SDL_GameController *pad = Active()) {
-				int button = -1;
-				if (token == "Paddle1")
-					button = kSdlPaddle1;
-				else if (token == "Paddle2")
-					button = kSdlPaddle2;
-				else if (token == "Paddle3")
-					button = kSdlPaddle3;
-				else if (token == "Paddle4")
-					button = kSdlPaddle4;
-				if (button >= 0) {
-					if (const char *name = RearRoleToken(RearRoleForButton(
-					      SDL_GameControllerGetVendor(pad), SDL_GameControllerGetProduct(pad), button)))
-						role = name;
-				}
-			}
-			auto hit = [&](const std::string &spec) {
-				if (SpecMatches(spec, token))
-					return true;
-				return !role.empty() && role != token && SpecMatches(spec, role);
-			};
+			// A role-bearing button is that role and not also its raw paddle index.
+			std::string event = token;
+			if (SDL_GameController *pad = Active())
+				event = EventTokenForButton(SDL_GameControllerGetVendor(pad),
+				                            SDL_GameControllerGetProduct(pad), token);
+			auto hit = [&](const std::string &spec) { return SpecMatches(spec, event); };
 			auto fire = [&](spades::Settings::ItemHandle &pad, spades::Settings::ItemHandle &key) {
 				if (hit((std::string)pad))
 					PressActionKey(view, InputForKeySetting((std::string)key), down);
@@ -410,11 +377,11 @@ namespace spades {
 			fire(cg_padLimbo, cg_keyLimbo);
 			fire(cg_padScoreboard, cg_keyScoreboard);
 			fire(cg_padToggleStats, cg_keyToggleStats);
-			if (SpecHasToken((std::string)cg_padToolNext, token) && down)
+			if (SpecHasToken((std::string)cg_padToolNext, event) && down)
 				view.KeyEvent("PadToolNext", true);
-			if (SpecHasToken((std::string)cg_padToolPrev, token) && down)
+			if (SpecHasToken((std::string)cg_padToolPrev, event) && down)
 				view.KeyEvent("PadToolPrev", true);
-			if (SpecHasToken((std::string)cg_padMenu, token) && down)
+			if (SpecHasToken((std::string)cg_padMenu, event) && down)
 				view.KeyEvent("Escape", true);
 			fire(cg_padMisc1, cg_keyToggleStats);
 			if (hit((std::string)cg_padAltAttack))
@@ -545,7 +512,11 @@ namespace spades {
 				gyro.smooth = (float)cg_gyroSmooth;
 				gyro.invertYaw = (int)cg_gyroInvertYaw != 0;
 				gyro.invertPitch = (int)cg_gyroInvertPitch != 0;
-				gyro.adsHeld = adsHeld;
+				// Sample the trigger before the step. The edge below runs later in
+				// this frame, so a latched adsHeld would miss the press frame.
+				bool triggerDown = AxisValue(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 0.45f;
+				bool altIsTrigger = SpecHasToken((std::string)cg_padAltAttack, "LeftTrigger");
+				gyro.adsHeld = GyroAdsHeld(altIsTrigger, triggerDown, adsHeld);
 				gyro.ratchetHeld = ratchetHeld;
 				gyro.toggledOn = gyroToggle;
 				// Sensitivity 1 keeps the view's yaw rate equal to the sensor's, in radians.

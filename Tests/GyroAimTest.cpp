@@ -7,7 +7,9 @@
 
 using spades::gui::AimPixels;
 using spades::gui::ApplyGyroDeadzone;
+using spades::gui::BindingFires;
 using spades::gui::GyroActive;
+using spades::gui::GyroAdsHeld;
 using spades::gui::GyroAimStep;
 using spades::gui::GyroConfig;
 using spades::gui::GyroFilter;
@@ -169,6 +171,34 @@ int main() {
 	Expect(RearRoleForButton(0x054c, 0x0df2, kSdlPaddle1) == RearRole::None, "edge paddle 1 is not a rear role");
 	Expect(std::string(RearRoleToken(RearRole::Right)) == "RightRear", "right role token");
 	Expect(std::string(RearRoleToken(RearRole::Left)) == "LeftRear", "left role token");
+
+	// The device config: spade is the elite right index, block is Paddle3, weapon is Paddle4.
+	// On an Edge the physical rears are Paddle3 and Paddle4, and they must stay spade and grenade.
+	const unsigned edgeVendor = 0x054c;
+	const unsigned edgeProduct = 0x0df2;
+	const unsigned eliteVendor = 0x045e;
+	const unsigned eliteProduct = 0x0b00;
+	const char *spade = "RightStick,Paddle1";
+	const char *grenade = "Paddle2";
+	const char *block = "Paddle3";
+	const char *weapon = "Paddle4";
+	Expect(BindingFires(edgeVendor, edgeProduct, "Paddle3", spade), "edge right rear still digs");
+	Expect(BindingFires(edgeVendor, edgeProduct, "Paddle4", grenade), "edge left rear still throws");
+	Expect(!BindingFires(edgeVendor, edgeProduct, "Paddle3", block), "edge right rear does not block");
+	Expect(!BindingFires(edgeVendor, edgeProduct, "Paddle4", weapon),
+	       "edge left rear does not switch to the weapon");
+	Expect(BindingFires(edgeVendor, edgeProduct, "RightStick", spade), "stick click still digs");
+	Expect(BindingFires(eliteVendor, eliteProduct, "Paddle1", spade), "elite right rear still digs");
+	Expect(BindingFires(eliteVendor, eliteProduct, "Paddle2", grenade), "elite left rear still throws");
+	Expect(BindingFires(eliteVendor, eliteProduct, "Paddle3", block), "elite paddle 3 still blocks");
+	Expect(BindingFires(eliteVendor, eliteProduct, "Paddle4", weapon),
+	       "elite paddle 4 still switches to the weapon");
+	Expect(!BindingFires(eliteVendor, eliteProduct, "Paddle1", block), "elite right rear does not block");
+
+	Expect(GyroAdsHeld(true, true, false), "a held left trigger aims on this frame");
+	Expect(!GyroAdsHeld(true, false, true), "a released left trigger does not stay aimed");
+	Expect(GyroAdsHeld(false, false, true), "a latched button bind still aims");
+	Expect(!GyroAdsHeld(false, true, false), "the trigger does not aim when it is not alt-attack");
 
 	if (failures) {
 		std::fprintf(stderr, "%d gyro aim checks failed\n", failures);
