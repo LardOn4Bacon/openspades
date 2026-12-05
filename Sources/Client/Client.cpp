@@ -540,7 +540,7 @@ namespace spades {
 				else if (tour.phase == 6)
 					scriptedUI->EnterGlobalChatWindow();
 				else if (tour.phase == 7 && player)
-					player->SetHP(0, HurtTypeFall, MakeVector3(0, 0, 0));
+					player->SetTeam(2);
 				else if (tour.phase == 8)
 					scriptedUI->EnterControllerTest();
 			}

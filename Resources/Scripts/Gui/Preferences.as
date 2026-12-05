@@ -63,11 +63,15 @@ namespace spades {
                 AddChild(label);
             }
 
-            AddTab(GameOptionsPanel(Manager, options, fontManager),
+            // The settings list is built in the panel constructor. Give it the
+            // panel size first, or the list stays 0x0 and the rows never draw.
+            Vector2 panelSize(ContentsWidth - spades::UiPx(180.f),
+                              ContentsHeight - spades::UiPx(20.f));
+            AddTab(GameOptionsPanel(Manager, options, fontManager, panelSize),
                    _Tr("Preferences", "Game Options"));
-            AddTab(ControlOptionsPanel(Manager, options, fontManager),
+            AddTab(ControlOptionsPanel(Manager, options, fontManager, panelSize),
                    _Tr("Preferences", "Controls"));
-            AddTab(ControllerOptionsPanel(Manager, options, fontManager),
+            AddTab(ControllerOptionsPanel(Manager, options, fontManager, panelSize),
                    _Tr("Preferences", "Controller"));
             AddTab(MiscOptionsPanel(Manager, options, fontManager), _Tr("Preferences", "Misc"));
 
@@ -861,8 +865,9 @@ namespace spades {
 
     class GameOptionsPanel : spades::ui::UIElement {
         GameOptionsPanel(spades::ui::UIManager @manager, PreferenceViewOptions @options,
-                         FontManager @fontManager) {
+                         FontManager @fontManager, Vector2 panelSize) {
             super(manager);
+            this.Size = panelSize;
 
             StandardPreferenceLayouter layouter(this, fontManager);
             layouter.AddHeading(_Tr("Preferences", "Player Information"));
@@ -911,8 +916,9 @@ namespace spades {
 
     class ControlOptionsPanel : spades::ui::UIElement {
         ControlOptionsPanel(spades::ui::UIManager @manager, PreferenceViewOptions @options,
-                            FontManager @fontManager) {
+                            FontManager @fontManager, Vector2 panelSize) {
             super(manager);
+            this.Size = panelSize;
 
             StandardPreferenceLayouter layouter(this, fontManager);
             layouter.AddHeading(_Tr("Preferences", "Weapons/Tools"));
@@ -1073,8 +1079,9 @@ namespace spades {
         private ControllerTestView @testView;
 
         ControllerOptionsPanel(spades::ui::UIManager @manager, PreferenceViewOptions @options,
-                               FontManager @fontManager) {
+                               FontManager @fontManager, Vector2 panelSize) {
             super(manager);
+            this.Size = panelSize;
             StandardPreferenceLayouter layouter(this, fontManager);
             layouter.AddHeading(_Tr("Preferences", "Sticks"));
             layouter.AddSliderField(_Tr("Preferences", "Look sensitivity"), "cg_gamepadSensitivity",
