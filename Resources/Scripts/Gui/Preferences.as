@@ -208,6 +208,13 @@ namespace spades {
             Field::OnChanged();
             config = this.Text;
         }
+
+        void ApplyPreset(string name) {
+            if (name.length > 15)
+                name = name.substr(0, 15);
+            Text = name;
+            config = name;
+        }
     }
 
     class ConfigNumberFormatter {
@@ -328,6 +335,13 @@ namespace spades {
             super(manager);
             @config = ConfigItem(configName);
             IsMouseInteractive = true;
+            GamepadFocusable = true;
+        }
+
+        bool GamepadActivate() {
+            AcceptsFocus = true;
+            @Manager.ActiveElement = this;
+            return true;
         }
 
         string BoundKey {
@@ -546,6 +560,18 @@ namespace spades {
             return field;
         }
 
+        void AddPlayerNamePresets(ConfigField @field) {
+            array<string> @presets =
+                SplitPlayerNamePresets(ConfigItem("cg_playerNamePresets", "").StringValue);
+            for (uint i = 0; i < presets.length; i++) {
+                spades::ui::UIElement @container = CreateItem();
+                PlayerNamePresetButton button(Parent.Manager, presets[i]);
+                button.Bounds = AABB2(FieldX, 1.f, FieldWidth, 30.f);
+                @button.chosen = PlayerNameChosen(field.ApplyPreset);
+                container.AddChild(button);
+            }
+        }
+
         ConfigSlider
             @AddSliderField(string caption, string configName, float minRange, float maxRange,
                             float step, ConfigNumberFormatter @formatter, bool enabled = true) {
@@ -640,6 +666,8 @@ namespace spades {
                 _Tr("Preferences", "Player Name"), "cg_playerName", not options.GameActive);
             nameField.MaxLength = 15;
             nameField.DenyNonAscii = true;
+            if (not options.GameActive)
+                layouter.AddPlayerNamePresets(nameField);
 
             layouter.AddHeading(_Tr("Preferences", "Effects"));
             layouter.AddToggleField(_Tr("Preferences", "Blood"), "cg_blood");

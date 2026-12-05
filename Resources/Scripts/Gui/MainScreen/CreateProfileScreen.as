@@ -39,7 +39,22 @@ namespace spades {
 
             float contentsWidth = 500.f;
             float contentsLeft = (Manager.Renderer.ScreenWidth - contentsWidth) * 0.5f;
-            contentsHeight = 188.f;
+            array<string> @namePresets =
+                SplitPlayerNamePresets(ConfigItem("cg_playerNamePresets", "").StringValue);
+            int presetRows = 0;
+            if (namePresets.length > 0) {
+                presetRows = 1;
+                float used = 0.f;
+                for (uint i = 0; i < namePresets.length; i++) {
+                    if (used > 0.f and used + 156.f > contentsWidth) {
+                        used = 0.f;
+                        presetRows++;
+                    }
+                    used += 156.f;
+                }
+            }
+            float presetExtra = presetRows == 0 ? 0.f : float(presetRows) * 34.f + 8.f;
+            contentsHeight = 188.f + presetExtra;
             contentsTop = (Manager.Renderer.ScreenHeight - contentsHeight) * 0.5f;
             {
                 spades::ui::Label label(Manager);
@@ -86,9 +101,25 @@ namespace spades {
                 label.Alignment = Vector2(0.f, 0.5f);
                 AddChild(label);
             }
+            if (presetRows > 0) {
+                float x = contentsLeft;
+                float y = contentsTop + 74.f;
+                for (uint i = 0; i < namePresets.length; i++) {
+                    if (x > contentsLeft and x + 156.f > contentsLeft + contentsWidth) {
+                        x = contentsLeft;
+                        y += 34.f;
+                    }
+                    PlayerNamePresetButton button(Manager, namePresets[i]);
+                    button.Bounds = AABB2(x, y, 150.f, 30.f);
+                    @button.chosen = PlayerNameChosen(this.OnPreset);
+                    AddChild(button);
+                    x += 156.f;
+                }
+            }
             {
                 @nameField = spades::ui::Field(Manager);
-                nameField.Bounds = AABB2(contentsLeft, contentsTop + 74.f, contentsWidth, 30.f);
+                nameField.Bounds =
+                    AABB2(contentsLeft, contentsTop + 74.f + presetExtra, contentsWidth, 30.f);
                 nameField.Placeholder = _Tr("CreateProfileScreen", "Player name");
                 @nameField.Changed = spades::ui::EventHandler(this.OnNameChanged);
                 nameField.MaxLength = 15;
@@ -99,7 +130,8 @@ namespace spades {
                 spades::ui::Label label(Manager);
                 label.Text =
                     _Tr("CreateProfileScreen", "You can change it later in the Setup dialog.");
-                label.Bounds = AABB2(contentsLeft, contentsTop + 106.f, contentsWidth, 32.f);
+                label.Bounds =
+                    AABB2(contentsLeft, contentsTop + 106.f + presetExtra, contentsWidth, 32.f);
                 label.Alignment = Vector2(0.f, 0.5f);
                 AddChild(label);
             }
@@ -133,6 +165,11 @@ namespace spades {
         }
 
         private void OnChooseLater(spades::ui::UIElement @sender) { Close(); }
+
+        private void OnPreset(string name) {
+            nameField.Text = name;
+            okButton.Enable = name.length > 0;
+        }
 
         private void OnNameChanged(spades::ui::UIElement @sender) {
             okButton.Enable = nameField.Text.length > 0;

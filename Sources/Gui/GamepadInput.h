@@ -1,0 +1,60 @@
+/*
+ Copyright (c) 2026 the OpenSpades contributors
+
+ This file is part of OpenSpades.
+
+ OpenSpades is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+
+ OpenSpades is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+
+ You should have received a copy of the GNU General Public License
+ along with OpenSpades.  If not, see <http://www.gnu.org/licenses/>.
+
+ */
+
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include <Imports/SDL.h>
+
+namespace spades {
+	namespace gui {
+		class View;
+
+		// SDL GameController. Menus use a fixed D-pad / stick / A / B scheme so a bad
+		// in-game bind cannot trap the player in settings. In-game actions are a
+		// separate config map added on top of this.
+		class GamepadInput {
+			std::vector<SDL_GameController *> pads;
+			int navX = 0;
+			int navY = 0;
+			float navRepeat = 0.f;
+			std::string debugText = "No gamepad opened yet.";
+
+			void OpenIndex(int deviceIndex);
+			void CloseInstance(Sint32 instanceId);
+			SDL_GameController *Active() const;
+			void SendNav(View &view, int x, int y);
+			void PollMenu(View &view, float dt);
+
+		public:
+			~GamepadInput();
+			void OpenAll();
+			void HandleEvent(const SDL_Event &event, View &view);
+			void Update(View &view, float dt);
+			const std::string &DebugText() const { return debugText; }
+		};
+
+		void SetPadBindCapture(bool capture);
+		bool PadBindCapture();
+		std::string PadDebugText();
+	}
+}

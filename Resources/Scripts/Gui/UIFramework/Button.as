@@ -47,6 +47,7 @@ namespace spades {
             ButtonBase(UIManager @manager) {
                 super(manager);
                 IsMouseInteractive = true;
+                GamepadFocusable = true;
                 @repeatTimer = Timer(Manager);
                 @repeatTimer.Tick = TimerTickEventHandler(this.RepeatTimerFired);
             }
@@ -161,6 +162,15 @@ namespace spades {
                 }
                 UIElement::KeyDown(key);
             }
+            bool GamepadActivate() {
+                Hover = true;
+                if (Toggle)
+                    Toggled = not Toggled;
+                OnActivated();
+                PlayActivateSound();
+                return true;
+            }
+            void OnGamepadFocus(bool focused) { Hover = focused; }
             void KeyUp(string key) { UIElement::KeyUp(key); }
 
             void HotKey(string key) {

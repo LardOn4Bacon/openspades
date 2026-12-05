@@ -52,6 +52,7 @@ namespace spades {
             private Timer @[] timers = {};
             private KeyRepeatManager keyRepeater;
             private KeyRepeatManager charRepeater;
+            private UIElement @padFocus;
 
             Renderer @Renderer {
                 get final { return renderer; }
@@ -168,6 +169,12 @@ namespace spades {
             }
 
             void KeyEvent(string key, bool down) {
+                if (key == "PadUp" or key == "PadDown" or key == "PadLeft" or key == "PadRight" or
+                    key == "PadAccept" or key == "PadBack") {
+                    if (down)
+                        HandleGamepad(key);
+                    return;
+                }
                 if (key.length == 0) {
                     if (!down) {
                         keyRepeater.KeyUp();
@@ -301,6 +308,120 @@ namespace spades {
                 }
             }
 
+            private void CollectGamepadTargets(UIElement @e, UIElement @[] @found) {
+                if (e is null or not e.Visible or not e.Enable)
+                    return;
+                if (e.GamepadFocusable and e.Size.x >= 8.f and e.Size.y >= 8.f) {
+                    Vector2 p = e.ScreenPosition;
+                    if (p.x + e.Size.x > 0.f and p.y + e.Size.y > 0.f and
+                        p.x < renderer.ScreenWidth and p.y < renderer.ScreenHeight)
+                        found.insertLast(e);
+                }
+                UIElementIterator it(e);
+                while (it.MoveNext())
+                    CollectGamepadTargets(it.Current, found);
+            }
+
+            private UIElement @FindGamepadTarget(UIElement @from, float dirX, float dirY) {
+                UIElement @[] targets;
+                CollectGamepadTargets(RootElement, targets);
+                Vector2 origin = from is null ? Vector2(renderer.ScreenWidth * 0.5f, 0.f)
+                                              : from.ScreenPosition + from.Size * 0.5f;
+                UIElement @best = null;
+                float bestScore = 1000000.f;
+                for (uint i = 0; i < targets.length; i++) {
+                    UIElement @candidate = targets[i];
+                    if (candidate is from)
+                        continue;
+                    Vector2 center = candidate.ScreenPosition + candidate.Size * 0.5f;
+                    Vector2 delta = center - origin;
+                    float along = delta.x * dirX + delta.y * dirY;
+                    if (along < 4.f)
+                        continue;
+                    float perp = abs(delta.x * dirY - delta.y * dirX);
+                    float score = along + perp * 2.2f;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        @best = candidate;
+                    }
+                }
+                return best;
+            }
+
+            private bool TryGamepadScroll(UIElement @from, float dirY) {
+                if (from is null or abs(dirY) < 0.5f)
+                    return false;
+                UIElement @list = from.Parent;
+                while (list !is null and not list.GamepadScrollable)
+                    @list = list.Parent;
+                if (list is null)
+                    return false;
+                UIElement @[] targets;
+                CollectGamepadTargets(list, targets);
+                float fromY = from.ScreenPosition.y + from.Size.y * 0.5f;
+                for (uint i = 0; i < targets.length; i++) {
+                    if (targets[i] is from)
+                        continue;
+                    float y = targets[i].ScreenPosition.y + targets[i].Size.y * 0.5f;
+                    if ((dirY > 0.f and y > fromY + 2.f) or(dirY < 0.f and y < fromY - 2.f))
+                        return false;
+                }
+                return list.GamepadScroll(dirY > 0.f ? 1 : -1);
+            }
+
+            private void SetPadFocus(UIElement @element) {
+                if (padFocus !is null)
+                    padFocus.OnGamepadFocus(false);
+                @padFocus = element;
+                if (padFocus !is null)
+                    padFocus.OnGamepadFocus(true);
+            }
+
+            private void HandleGamepad(string key) {
+                if (padFocus !is null and not(padFocus.IsVisible and padFocus.IsEnabled))
+                    SetPadFocus(null);
+                if (key == "PadBack") {
+                    // A focused field used to swallow the press, so B looked
+                    // dead. Leave the field and back out of the screen.
+                    if (ActiveElement !is null)
+                        @ActiveElement = null;
+                    RootElement.HotKey("Escape");
+                    return;
+                }
+                if (key == "PadAccept") {
+                    if (padFocus is null)
+                        SetPadFocus(FindGamepadTarget(null, 0.f, 1.f));
+                    if (padFocus !is null)
+                        padFocus.GamepadActivate();
+                    return;
+                }
+                float dirX = 0.f;
+                float dirY = 0.f;
+                if (key == "PadLeft")
+                    dirX = -1.f;
+                else if (key == "PadRight")
+                    dirX = 1.f;
+                else if (key == "PadUp")
+                    dirY = -1.f;
+                else if (key == "PadDown")
+                    dirY = 1.f;
+                else
+                    return;
+                if (padFocus !is null) {
+                    if (padFocus.GamepadNudge(int(dirX), int(dirY)))
+                        return;
+                    if (TryGamepadScroll(padFocus, dirY)) {
+                        UIElement @scrolled = FindGamepadTarget(padFocus, dirX, dirY);
+                        if (scrolled !is null)
+                            SetPadFocus(scrolled);
+                        return;
+                    }
+                }
+                UIElement @next = FindGamepadTarget(padFocus, dirX, dirY);
+                if (next !is null)
+                    SetPadFocus(next);
+            }
+
             void ProcessHotKey(string key) {
                 if (RootElement.Visible) {
                     RootElement.HotKey(key);
@@ -355,6 +476,17 @@ namespace spades {
             void Render() {
                 if (RootElement.Visible) {
                     RootElement.Render();
+                }
+
+                if (padFocus !is null and padFocus.IsVisible) {
+                    Vector2 p = padFocus.ScreenPosition;
+                    Vector2 s = padFocus.Size;
+                    Image @focusImg = renderer.RegisterImage("Gfx/White.tga");
+                    renderer.ColorNP = Vector4(1.f, 0.85f, 0.2f, 0.95f);
+                    renderer.DrawImage(focusImg, AABB2(p.x, p.y, s.x, 2.f));
+                    renderer.DrawImage(focusImg, AABB2(p.x, p.y + s.y - 2.f, s.x, 2.f));
+                    renderer.DrawImage(focusImg, AABB2(p.x, p.y, 2.f, s.y));
+                    renderer.DrawImage(focusImg, AABB2(p.x + s.x - 2.f, p.y, 2.f, s.y));
                 }
 
                 // render cursor
@@ -511,6 +643,14 @@ namespace spades {
              * events.
              */
             bool IsMouseInteractive = false;
+
+            /**
+             * Controller focus stops on this element. Buttons, fields, sliders, and list rows set it.
+             */
+            bool GamepadFocusable = false;
+
+            /** A list or other scroller. D-pad at the edge moves its contents. */
+            bool GamepadScrollable = false;
 
             /**
              * When this is set to true, all mouse interraction outside the client area
@@ -839,6 +979,13 @@ namespace spades {
 
             void KeyDown(string key) { manager.ProcessHotKey(key); }
             void KeyUp(string key) {}
+
+            bool GamepadActivate() { return false; }
+            bool GamepadNudge(int dx, int dy) {
+                return false;
+            }
+            bool GamepadScroll(int delta) { return false; }
+            void OnGamepadFocus(bool focused) {}
 
             void KeyPress(string text) {}
 

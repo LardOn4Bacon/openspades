@@ -19,6 +19,7 @@
  */
 
 #include "UIFramework/UIFramework.as"
+#include "PlayerNamePresets.as"
 #include "MessageBox.as"
 #include "MainScreen/MainScreenUI.as"
 #include "StartupScreen/StartupScreenUI.as"

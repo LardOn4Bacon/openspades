@@ -23,6 +23,7 @@
 #include <string>
 #include <tuple>
 
+#include "GamepadInput.h"
 #include <Imports/SDL.h>
 
 #include <Core/Disposable.h>
@@ -39,6 +40,7 @@ namespace spades {
 		class SDLRunner {
 			bool m_active;
 			bool m_hasSystemMenu;
+			GamepadInput gamepad;
 
 		protected:
 			enum class RendererType { GL, SW };
