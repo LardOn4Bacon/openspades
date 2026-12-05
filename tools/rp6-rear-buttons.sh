@@ -1,12 +1,14 @@
 #!/bin/sh
 # Opt-in persistence for the RP6 rear buttons.
 # Armada's controller-type service replaces InputPlumber targets after boot.
-# This unit runs after that service and sets xbox-elite again.
+# This unit runs after that service and sets the chosen target again.
+# xbox-elite is the default. ds5-edge is the motion target (uhid, no vhci_hcd).
 # It writes only under /etc (or $RP6_REAR_SYSROOT) and never touches /usr.
 set -eu
 
 UNIT_NAME=openspades-rp6-rear-buttons.service
 SYSROOT=${RP6_REAR_SYSROOT:-}
+DEFAULT_TARGET=xbox-elite
 
 unit_path() {
 	printf '%s/etc/systemd/system/%s\n' "$SYSROOT" "$UNIT_NAME"
@@ -23,12 +25,24 @@ need_root() {
 	fi
 }
 
+# The first word is the InputPlumber gamepad target. The rest are the
+# non-pad targets Armada also installs, so volume and the pointer survive.
+target_set() {
+	case $1 in
+	xbox-elite) printf '%s\n' "xbox-elite mouse touchpad keyboard" ;;
+	ds5-edge) printf '%s\n' "ds5-edge keyboard mouse" ;;
+	*) return 1 ;;
+	esac
+}
+
 write_unit() {
+	choice=$1
+	set_args=$(target_set "$choice") || return 1
 	dest=$(unit_path)
 	mkdir -p "$(dirname "$dest")"
-	cat >"$dest" <<'EOF'
+	cat >"$dest" <<EOF
 [Unit]
-Description=Restore the RP6 rear buttons on the InputPlumber xbox-elite target
+Description=Restore the RP6 rear buttons on the InputPlumber ${choice} target
 After=inputplumber.service armada-controller-type.service
 Wants=inputplumber.service
 
@@ -36,22 +50,42 @@ Wants=inputplumber.service
 Type=oneshot
 RemainAfterExit=yes
 # armada-controller-type.service has already called SetTargetDevices.
-# Retry until composite device 0 exists, then leave xbox-elite in place.
-ExecStart=/bin/sh -c 'i=0; while [ "$i" -lt 30 ]; do if /usr/bin/inputplumber device 0 targets set xbox-elite mouse touchpad keyboard; then exit 0; fi; i=$((i+1)); sleep 0.5; done; exit 1'
+# Retry until composite device 0 exists, then leave the chosen target in place.
+# RP6_TARGET=${choice}
+ExecStart=/bin/sh -c 'i=0; while [ "\$i" -lt 30 ]; do if /usr/bin/inputplumber device 0 targets set ${set_args}; then exit 0; fi; i=\$((i+1)); sleep 0.5; done; exit 1'
 
 [Install]
 WantedBy=multi-user.target
 EOF
 }
 
+installed_target() {
+	dest=$(unit_path)
+	if [ ! -f "$dest" ]; then
+		printf '%s\n' "$DEFAULT_TARGET"
+		return
+	fi
+	parsed=$(sed -n 's/^# RP6_TARGET=//p' "$dest" | head -1)
+	if [ -z "$parsed" ]; then
+		printf '%s\n' "$DEFAULT_TARGET"
+		return
+	fi
+	printf '%s\n' "$parsed"
+}
+
 cmd_install() {
-	need_root install
-	write_unit
+	choice=${1:-$DEFAULT_TARGET}
+	if ! target_set "$choice" >/dev/null; then
+		echo "usage: $0 install [xbox-elite|ds5-edge]" >&2
+		exit 2
+	fi
+	need_root "install $choice"
+	write_unit "$choice"
 	if on_device; then
 		systemctl daemon-reload
 		systemctl enable --now "$UNIT_NAME"
 	fi
-	echo "Installed $(unit_path)"
+	echo "Installed $(unit_path) ($choice)"
 }
 
 cmd_uninstall() {
@@ -69,7 +103,7 @@ cmd_uninstall() {
 cmd_status() {
 	dest=$(unit_path)
 	if [ -f "$dest" ]; then
-		echo "unit: installed $dest"
+		echo "unit: installed $dest ($(installed_target))"
 	else
 		echo "unit: not installed"
 	fi
@@ -84,19 +118,20 @@ cmd_status() {
 cmd_check() {
 	command -v inputplumber >/dev/null 2>&1 || exit 0
 	targets=$(inputplumber device 0 targets list 2>/dev/null) || exit 0
+	expected=$(installed_target)
 	case "$targets" in
-	*xbox-elite*) exit 0 ;;
+	*"$expected"*) exit 0 ;;
 	esac
-	echo "Rear buttons: InputPlumber target is not xbox-elite. Run: sudo $0 install"
+	echo "Rear buttons: InputPlumber target is not $expected. Run: sudo $0 install $expected"
 }
 
 usage() {
-	echo "usage: $0 install|uninstall|status" >&2
+	echo "usage: $0 install [xbox-elite|ds5-edge]|uninstall|status" >&2
 	exit 2
 }
 
 case ${1:-} in
-install) cmd_install ;;
+install) cmd_install "${2:-}" ;;
 uninstall) cmd_uninstall ;;
 status) cmd_status ;;
 check) cmd_check ;;

@@ -171,7 +171,26 @@ After install, reboot, then:
 inputplumber device 0 targets list
 ```
 
-The gamepad row has to be `xbox-elite`. `openspades.sh` stays unprivileged. If `inputplumber device 0 targets list` succeeds and does not mention `xbox-elite`, the launcher prints one line pointing at `sudo ./tools/rp6-rear-buttons.sh install`.
+The gamepad row has to be `xbox-elite`. `openspades.sh` stays unprivileged. If `inputplumber device 0 targets list` succeeds and does not mention the target this unit was installed with, the launcher prints one line pointing at `sudo ./tools/rp6-rear-buttons.sh install` plus that target. With no unit installed, the line still expects `xbox-elite`.
+
+`install` with no argument is `xbox-elite`. `sudo ./tools/rp6-rear-buttons.sh install ds5-edge` writes the same unit with `inputplumber device 0 targets set ds5-edge keyboard mouse` and a `# RP6_TARGET=ds5-edge` line. Running `install` again with the same argument rewrites the same bytes. `uninstall` disables the unit and deletes that file, and a second `uninstall` is still a no-op. Neither command writes under `/usr`.
+
+`ds5-edge` is the motion target. The device measured `modinfo: ERROR: Module vhci_hcd not found` on this image, so InputPlumber's `deck` target (the one that calls `load_vhci_hcd` and uses USB id `28de:1205`) cannot be created. `deck-uhid` on the RP6 composite stays `28de:12f0`, and SDL 2.32.10's Steam Deck HIDAPI driver only claims `28de:1205`.
+
+InputPlumber 0.83.0 (`4ed1f50c`, the pin in armada `298ad1a`) creates `ds5-edge` with `UHIDDevice::create` (`src/input/target/dualsense.rs`, `create_virtual_device`). `src/input/target/mod.rs` maps `ds5-edge` to `ModelType::Edge` and `BusType::Usb`, so the id is `054c:0df2` (`DS5_EDGE_VID` / `DS5_EDGE_PID` in `src/drivers/dualsense/driver.rs`). The USB input report is 64 bytes (`USBPackedInputDataReport` in `hid_report.rs`). `get_capabilities` lists `Capability::Gyroscope(Source::Center)` and `Capability::Accelerometer(Source::Center)`. Armada patch `0005` emits those same two capabilities from the FastRPC source, and `write_event` delivers an event only to a target that lists it. `LeftPaddle1` is still written to `left_fn` and `RightPaddle1` to `right_fn`.
+
+SDL 2.32.10's PS5 HIDAPI driver (`src/joystick/hidapi/SDL_hidapi_ps5.c`) sets `sensors_supported` for vendor `0x054c` without a calibration reply. A 64-byte first report is the USB enhanced path, and `SetEnhancedMode` then registers gyro and accel at 250 Hz. `SetJoystickSensorsEnabled` sets `report_sensors`, which is what `SDL_GameControllerSetSensorEnabled` calls. The Linux HIDAPI backend enumerates `hidraw` (`src/hidapi/linux/hid.c`), not the Wayland socket. The Fedora aarch64 job builds this SDL with `-DSDL_WAYLAND=ON` and links the game to `/usr/local/lib64/libSDL2` (`ci/fedora-aarch64-build.sh`). Wayland is the video driver. The sensor reports ride hidraw either way.
+
+The uhid node is InputPlumber's, not the game's. Before the live `targets set`, these are read-only:
+
+```bash
+modinfo uhid
+ls -l /dev/uhid
+systemctl show inputplumber -p User -p Group
+cat /run/armada/gyro.env
+```
+
+`gyro.env` on this device is already `INPUTPLUMBER_FASTRPC=1`. `/dev/uhid` has to exist. InputPlumber opens it; the game does not.
 
 ## Framerate log
 
@@ -256,7 +275,7 @@ Still to do, in this order:
 
 # Porting notes: Retroid Pocket 6 on Armada OS
 
-This fork (`LardOn4Bacon/openspades`) is an independent port of OpenSpades. v1 target: the Retroid Pocket 6 running Armada OS (arm64), controller-first, with online play on public servers. This file is the plan. It does not change the game.
+This fork is an independent port of OpenSpades. v1 target: the Retroid Pocket 6 running Armada OS (arm64), controller-first, with online play on public servers. This file is the plan. It does not change the game.
 
 The tree these notes were checked against is `master` at `ff9b3e71`. License stays GPLv3 (`LICENSE`). Credits stay in `AUTHORS`. Do not add `pak000-Nonfree.pak`, or any other non-free asset, to the repo or as its own download.
 
@@ -319,16 +338,16 @@ One pull request each, all against this fork's `master`. Do not open them on `yv
 2. AngelScript on Linux aarch64: fix the calling-convention selection, or build with `AS_MAX_PORTABILITY`.
 3. Online play: HTTPS as the default server-list URL, a failed fetch that leaves the client usable, direct connect unchanged. Join a live 0.75 server on the device.
 4. Packaging: aarch64 Flatpak, or a tarball plus `.desktop` and a Steam shortcut. Fetch paks at install time.
-5. Controller menu navigation (`SDL_GameController`): main menu, setup, server browser. The player name is not typed: `cg_playerName` defaults to `LardOn4Bacon` in config (the script default today is `Deuce`, in `Resources/Scripts/Gui/MainScreen/CreateProfileScreen.as`), with controller-pickable presets.
+5. Controller menu navigation (`SDL_GameController`): main menu, setup, server browser. The player name is not typed: `cg_playerName` is set in the install config (the script default today is `Deuce`, in `Resources/Scripts/Gui/MainScreen/CreateProfileScreen.as`), with controller-pickable presets.
 6. Handheld default binds for in-game controls.
 7. Measure frame time at 1080p on the device, then tune. Keep the before and after numbers.
 8. Later, optional: a GLES backend.
 9. Later, optional: a PortMaster package.
-10. Low priority, last: an on-screen keyboard. Jhmaal does not plan to chat, and the name is set from config as in ticket 5. Use the Steam OSK in Game Mode if it works; otherwise an in-game keyboard, and only if a text field still needs it.
+10. Low priority, last: an on-screen keyboard. Chat is out of scope for the first version, and the name is set from config as in ticket 5. Use the Steam OSK in Game Mode if it works; otherwise an in-game keyboard, and only if a text field still needs it.
 
 ## Device checks
 
-Measured by Jhmaal on his RP6 on 2026-12-03, over SSH. SSH is toggled under Decky, then Armada Control, then Settings. The login is `armada`. `glxinfo` needs a display, so this session used `eglinfo`.
+Measured on the device on 2026-12-03, over SSH. SSH is toggled under Decky, then Armada Control, then Settings. The login is `armada`. `glxinfo` needs a display, so this session used `eglinfo`.
 
 Verified that day:
 
