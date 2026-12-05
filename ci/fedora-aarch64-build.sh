@@ -123,6 +123,12 @@ if [ ! -x build/bin/openspades-gyro-aim ]; then
 fi
 echo "Running gyro aim test"
 ./build/bin/openspades-gyro-aim
+if [ ! -x build/bin/openspades-flick-stick ]; then
+	echo "openspades-flick-stick was not built" >&2
+	exit 1
+fi
+echo "Running flick stick test"
+./build/bin/openspades-flick-stick
 if [ ! -x build/bin/openspades-fps-stats ]; then
 	echo "openspades-fps-stats was not built" >&2
 	exit 1

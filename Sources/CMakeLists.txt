@@ -188,6 +188,13 @@ target_include_directories(openspades-gyro-aim PRIVATE ${CMAKE_SOURCE_DIR}/Sourc
 set_target_properties(openspades-gyro-aim PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+# Flick angle, flick time, and the turn that follows. No SDL linkage.
+add_executable(openspades-flick-stick
+	${CMAKE_SOURCE_DIR}/Tests/FlickStickTest.cpp)
+target_include_directories(openspades-flick-stick PRIVATE ${CMAKE_SOURCE_DIR}/Sources)
+set_target_properties(openspades-flick-stick PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
 # Frame-time average, 1% low, and percentiles. No engine linkage.
 add_executable(openspades-fps-stats
 	${CMAKE_SOURCE_DIR}/Tests/FpsStatsTest.cpp)

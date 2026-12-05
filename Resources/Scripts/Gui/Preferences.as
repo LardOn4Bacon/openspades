@@ -1112,6 +1112,10 @@ namespace spades {
                                                      _Tr("Preferences", "Player")},
                                     array<int> = {0, 1});
             layouter.AddPadControl(_Tr("Preferences", "Gyro button"), "cg_padGyro");
+            layouter.AddHeading(_Tr("Preferences", "Flick stick"));
+            layouter.AddToggleField(_Tr("Preferences", "Flick stick"), "cg_flickStick");
+            layouter.AddSliderField(_Tr("Preferences", "Flick time"), "cg_flickTime", 0.0, 0.3,
+                                    0.01, ConfigNumberFormatter(2, "s"));
             layouter.AddHeading(_Tr("Preferences", "Buttons"));
             layouter.AddPadControl(_Tr("Preferences", "Fire"), "cg_padAttack");
             layouter.AddPadControl(_Tr("Preferences", "Aim down sights"), "cg_padAltAttack");

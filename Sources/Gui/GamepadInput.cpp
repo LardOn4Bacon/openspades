@@ -70,6 +70,9 @@ DEFINE_SPADES_SETTING(cg_gyroInvertYaw, "0");
 DEFINE_SPADES_SETTING(cg_gyroInvertPitch, "0");
 DEFINE_SPADES_SETTING(cg_gyroSpace, "0");
 DEFINE_SPADES_SETTING(cg_padGyro, "");
+DEFINE_SPADES_SETTING(cg_flickStick, "0");
+DEFINE_SPADES_SETTING(cg_flickTime, "0.1");
+DEFINE_SPADES_SETTING(cg_flickThreshold, "0.9");
 
 SPADES_SETTING(cg_keyAttack);
 SPADES_SETTING(cg_keyAltAttack);
@@ -495,13 +498,28 @@ namespace spades {
 			float rx = AxisValue(pad, swap ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_RIGHTX);
 			float ry = AxisValue(pad, swap ? SDL_CONTROLLER_AXIS_LEFTY : SDL_CONTROLLER_AXIS_RIGHTY);
 			if (!g_padBindCapture) {
-				float aimX = shape(rx);
-				float aimY = shape(ry);
 				float sens = (float)cg_gamepadSensitivity;
 				if (sens < 0.05f)
 					sens = 1.f;
-				if (aimX != 0.f || aimY != 0.f)
-					view.MouseEvent(aimX * 900.f * sens * dt, aimY * 900.f * sens * dt);
+				bool flick = (int)cg_flickStick != 0;
+				if (!flick) {
+					float aimX = shape(rx);
+					float aimY = shape(ry);
+					if (aimX != 0.f || aimY != 0.f)
+						view.MouseEvent(aimX * 900.f * sens * dt, aimY * 900.f * sens * dt);
+				} else {
+					// SDL Y is down. The flick-stick article's Y is forward.
+					float flickTime = (float)cg_flickTime;
+					float flickGate = (float)cg_flickThreshold;
+					if (flickGate < 0.1f)
+						flickGate = 0.1f;
+					if (flickGate > 0.99f)
+						flickGate = 0.99f;
+					float yaw = FlickStickStep(flickStick, rx, -ry, dt, flickTime, flickGate);
+					// The article's right-flick is negative. Look-right in this game is positive.
+					if (yaw != 0.f)
+						view.LookRadians(-yaw, 0.f, false);
+				}
 				float lookDt = dt;
 				if (lookDt > 0.05f)
 					lookDt = 0.05f;
