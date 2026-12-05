@@ -40,11 +40,11 @@ namespace spades {
             super(owner.Manager);
             @this.owner = owner;
             this.Bounds = owner.Bounds;
-            ContentsWidth = 800.f;
+            ContentsWidth = spades::UiPx(800.f);
             ContentsLeft = (Manager.Renderer.ScreenWidth - ContentsWidth) * 0.5f;
-            ContentsHeight = 550.f;
+            ContentsHeight = spades::UiPx(550.f);
             float bar = spades::ConsoleBarHeight(Manager.Renderer.ScreenHeight);
-            float maxHeight = Manager.Renderer.ScreenHeight - bar - 36.f;
+            float maxHeight = Manager.Renderer.ScreenHeight - bar - spades::UiPx(36.f);
             if (ContentsHeight > maxHeight)
                 ContentsHeight = maxHeight;
             ContentsTop = (Manager.Renderer.ScreenHeight - bar - ContentsHeight) * 0.5f;
@@ -75,8 +75,10 @@ namespace spades {
                 PreferenceTabButton button(Manager);
                 button.Caption = _Tr("Preferences", "Back");
                 button.Bounds =
-                    AABB2(ContentsLeft + 10.f, ContentsTop + 10.f + float(tabs.length) * 32.f + 5.f,
-                          150.f, 30.f);
+                    AABB2(ContentsLeft + spades::UiPx(10.f),
+                          ContentsTop + spades::UiPx(10.f) + float(tabs.length) * spades::UiPx(32.f) +
+                              spades::UiPx(5.f),
+                          spades::UiPx(150.f), spades::UiPx(30.f));
                 button.Alignment = Vector2(0.f, 0.5f);
                 @button.Activated = spades::ui::EventHandler(this.OnClosePressed);
                 AddChild(button);
@@ -89,10 +91,13 @@ namespace spades {
             PreferenceTab tab(this, view);
             int order = int(tabs.length);
             tab.TabButton.Bounds =
-                AABB2(ContentsLeft + 10.f, ContentsTop + 10.f + float(order) * 32.f, 150.f, 30.f);
+                AABB2(ContentsLeft + spades::UiPx(10.f),
+                      ContentsTop + spades::UiPx(10.f) + float(order) * spades::UiPx(32.f),
+                      spades::UiPx(150.f), spades::UiPx(30.f));
             tab.TabButton.Caption = caption;
-            tab.View.Bounds = AABB2(ContentsLeft + 170.f, ContentsTop + 10.f, ContentsWidth - 180.f,
-                                    ContentsHeight - 20.f);
+            tab.View.Bounds = AABB2(ContentsLeft + spades::UiPx(170.f), ContentsTop + spades::UiPx(10.f),
+                                    ContentsWidth - spades::UiPx(180.f),
+                                    ContentsHeight - spades::UiPx(20.f));
             tab.View.Visible = false;
             @tab.TabButton.Activated = spades::ui::EventHandler(this.OnTabButtonActivated);
             AddChild(tab.View);
@@ -658,11 +663,13 @@ namespace spades {
         StandardPreferenceLayouter(spades::ui::UIElement @parent, FontManager @fontManager) {
             @Parent = parent;
             @this.fontManager = fontManager;
+            FieldX = spades::UiPx(250.f);
+            FieldWidth = spades::UiPx(310.f);
         }
 
         private spades::ui::UIElement @CreateItem() {
             spades::ui::UIElement elem(Parent.Manager);
-            elem.Size = Vector2(300.f, 32.f);
+            elem.Size = Vector2(spades::UiPx(300.f), spades::UiPx(32.f));
             items.insertLast(elem);
             return elem;
         }
@@ -688,7 +695,7 @@ namespace spades {
             label.Text = text;
             label.Alignment = Vector2(0.f, 1.f);
             @label.Font = fontManager.HeadingFont;
-            label.Bounds = AABB2(10.f, 0.f, 300.f, 32.f);
+            label.Bounds = AABB2(spades::UiPx(10.f), 0.f, spades::UiPx(300.f), spades::UiPx(32.f));
             container.AddChild(label);
         }
 
@@ -698,11 +705,11 @@ namespace spades {
             spades::ui::Label label(Parent.Manager);
             label.Text = caption;
             label.Alignment = Vector2(0.f, 0.5f);
-            label.Bounds = AABB2(10.f, 0.f, 300.f, 32.f);
+            label.Bounds = AABB2(spades::UiPx(10.f), 0.f, spades::UiPx(300.f), spades::UiPx(32.f));
             container.AddChild(label);
 
             ConfigField field(Parent.Manager, configName);
-            field.Bounds = AABB2(FieldX, 1.f, FieldWidth, 30.f);
+            field.Bounds = AABB2(FieldX, 1.f, FieldWidth, spades::UiPx(30.f));
             field.Enable = enabled;
             container.AddChild(field);
 
@@ -715,7 +722,7 @@ namespace spades {
             for (uint i = 0; i < presets.length; i++) {
                 spades::ui::UIElement @container = CreateItem();
                 PlayerNamePresetButton button(Parent.Manager, presets[i]);
-                button.Bounds = AABB2(FieldX, 1.f, FieldWidth, 30.f);
+                button.Bounds = AABB2(FieldX, 1.f, FieldWidth, spades::UiPx(30.f));
                 @button.chosen = PlayerNameChosen(field.ApplyPreset);
                 container.AddChild(button);
             }
@@ -729,11 +736,12 @@ namespace spades {
             spades::ui::Label label(Parent.Manager);
             label.Text = caption;
             label.Alignment = Vector2(0.f, 0.5f);
-            label.Bounds = AABB2(10.f, 0.f, 300.f, 32.f);
+            label.Bounds = AABB2(spades::UiPx(10.f), 0.f, spades::UiPx(300.f), spades::UiPx(32.f));
             container.AddChild(label);
 
             ConfigSlider slider(Parent.Manager, configName, minRange, maxRange, step, formatter);
-            slider.Bounds = AABB2(FieldX, 8.f, FieldWidth - 80.f, 16.f);
+            slider.Bounds = AABB2(FieldX, spades::UiPx(8.f), FieldWidth - spades::UiPx(80.f),
+                                  spades::UiPx(16.f));
             slider.Enable = enabled;
             container.AddChild(slider);
 
@@ -750,11 +758,11 @@ namespace spades {
             spades::ui::Label label(Parent.Manager);
             label.Text = caption;
             label.Alignment = Vector2(0.f, 0.5f);
-            label.Bounds = AABB2(10.f, 0.f, 300.f, 32.f);
+            label.Bounds = AABB2(spades::UiPx(10.f), 0.f, spades::UiPx(300.f), spades::UiPx(32.f));
             container.AddChild(label);
 
             ConfigHotKeyField field(Parent.Manager, configName);
-            field.Bounds = AABB2(FieldX, 1.f, FieldWidth, 30.f);
+            field.Bounds = AABB2(FieldX, 1.f, FieldWidth, spades::UiPx(30.f));
             field.Enable = enabled;
             container.AddChild(field);
 
@@ -768,11 +776,11 @@ namespace spades {
             spades::ui::Label label(Parent.Manager);
             label.Text = caption;
             label.Alignment = Vector2(0.f, 0.5f);
-            label.Bounds = AABB2(10.f, 0.f, 240.f, 32.f);
+            label.Bounds = AABB2(spades::UiPx(10.f), 0.f, spades::UiPx(240.f), spades::UiPx(32.f));
             container.AddChild(label);
 
             ConfigPadBindField field(Parent.Manager, configName);
-            field.Bounds = AABB2(FieldX, 1.f, FieldWidth, 30.f);
+            field.Bounds = AABB2(FieldX, 1.f, FieldWidth, spades::UiPx(30.f));
             @field.Bound = spades::ui::EventHandler(this.OnPadBound);
             container.AddChild(field);
             padItems.insertLast(field);
@@ -782,7 +790,7 @@ namespace spades {
             spades::ui::UIElement @container = CreateItem();
             spades::ui::Button button(Parent.Manager);
             button.Caption = caption;
-            button.Bounds = AABB2(FieldX, 1.f, FieldWidth, 30.f);
+            button.Bounds = AABB2(FieldX, 1.f, FieldWidth, spades::UiPx(30.f));
             @button.Activated = handler;
             container.AddChild(button);
         }
@@ -805,13 +813,13 @@ namespace spades {
             spades::ui::Label label(Parent.Manager);
             label.Text = caption;
             label.Alignment = Vector2(0.f, 0.5f);
-            label.Bounds = AABB2(10.f, 0.f, 300.f, 32.f);
+            label.Bounds = AABB2(spades::UiPx(10.f), 0.f, spades::UiPx(300.f), spades::UiPx(32.f));
             container.AddChild(label);
 
             for (uint i = 0; i < labels.length; ++i) {
                 ConfigSimpleToggleButton field(Parent.Manager, labels[i], configName, values[i]);
                 field.Bounds = AABB2(FieldX + FieldWidth / labels.length * i, 1.f,
-                                     FieldWidth / labels.length, 30.f);
+                                     FieldWidth / labels.length, spades::UiPx(30.f));
                 field.Enable = enabled;
                 container.AddChild(field);
             }
@@ -834,8 +842,8 @@ namespace spades {
         void FinishLayout() {
             spades::ui::ListView list(Parent.Manager);
             @list.Model = StandardPreferenceLayouterModel(items);
-            list.RowHeight = 32.f;
-            list.Bounds = AABB2(0.f, 0.f, 580.f, 530.f);
+            list.RowHeight = spades::UiPx(32.f);
+            list.Bounds = AABB2(0.f, 0.f, Parent.Size.x, Parent.Size.y);
             Parent.AddChild(list);
         }
     }
@@ -957,7 +965,7 @@ namespace spades {
 
             {
                 spades::ui::Button e(Manager);
-                e.Bounds = AABB2(10.f, 10.f, 400.f, 30.f);
+                e.Bounds = AABB2(10.f, 10.f, 400.f, spades::UiPx(30.f));
                 e.Caption = _Tr("Preferences", "Enable Startup Window");
                 @e.Activated = spades::ui::EventHandler(this.OnEnableClicked);
                 AddChild(e);
@@ -1000,7 +1008,8 @@ namespace spades {
             super(manager);
             spades::ui::Button back(manager);
             back.Caption = _Tr("Preferences", "Back");
-            back.Bounds = AABB2(40.f, 40.f, 160.f, 30.f);
+            back.Bounds = AABB2(spades::UiPx(40.f), spades::UiPx(40.f), spades::UiPx(160.f),
+                                spades::UiPx(30.f));
             @back.Activated = spades::ui::EventHandler(this.OnBack);
             AddChild(back);
             PromptSpec = "A|Select;B|Back";
@@ -1028,16 +1037,19 @@ namespace spades {
             renderer.DrawImage(img, ScreenBounds);
             Font @font = Font;
             font.Draw("Controller test. Press every button, including the rear paddles.",
-                      ScreenPosition + Vector2(40.f, 90.f), 1.f, Vector4(1, 1, 1, 1));
+                      ScreenPosition + Vector2(spades::UiPx(40.f), spades::UiPx(90.f)), 1.f,
+                      Vector4(1, 1, 1, 1));
             font.Draw("B or Start leaves this screen. The same lines are in SystemMessages.log.",
-                      ScreenPosition + Vector2(40.f, 114.f), 1.f, Vector4(1, 1, 1, 0.8));
-            float y = 160.f;
+                      ScreenPosition + Vector2(spades::UiPx(40.f), spades::UiPx(114.f)), 1.f,
+                      Vector4(1, 1, 1, 0.8));
+            float y = spades::UiPx(160.f);
             string rest = body;
             while (rest.length > 0 and y < Size.y - 20.f) {
                 int nl = rest.findFirst("\n");
                 string line = nl < 0 ? rest : rest.substr(0, uint(nl));
-                font.Draw(line, ScreenPosition + Vector2(40.f, y), 1.f, Vector4(1, 0.9, 0.4, 1));
-                y += 22.f;
+                font.Draw(line, ScreenPosition + Vector2(spades::UiPx(40.f), y), 1.f,
+                          Vector4(1, 0.9, 0.4, 1));
+                y += spades::UiPx(22.f);
                 if (nl < 0)
                     break;
                 rest = rest.substr(uint(nl + 1));

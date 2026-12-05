@@ -204,7 +204,7 @@ The console layout for this handheld:
 - LB and RB page the server list, switch Setup tabs, switch the startup tabs, and move between limbo columns. D-pad and the left stick still move one control at a time. The triggers still move up and down, so a shoulder is not the only vertical control.
 - The pointer stays hidden until the mouse actually moves. The limbo cursor is not drawn when this chrome is on. The old 2px box is not drawn under the new frame.
 
-`OPENSPADES_UI_BEFORE=1` draws the previous box and skips the footer so the screenshot tour can save a before image from the same binary. `OPENSPADES_UI_TOUR` is `startup`, `menu`, or `world`. `OPENSPADES_UI_SHOTS` is the directory for the 1920x1080 PNGs. The Fedora aarch64 UI check runs that tour under Xvfb and llvmpipe and uploads `ui-screenshots-1920x1080`.
+`cg_uiScale` (default 2) is the one scale for the GUI font, list rows, buttons, the server browser, limbo, and the pause menu. 1 is the original desktop size. 2 is for a 7-inch 1920x1080 panel: the 16px font becomes 32px and the 750px server list still fits the frame. The screenshot tour writes `cg_uiScale: 1` for the before frames and leaves the default for the after frames. `OPENSPADES_UI_BEFORE=1` still draws the previous focus box and skips the footer. `OPENSPADES_UI_TOUR` is `startup`, `menu`, or `world`. `OPENSPADES_UI_SHOTS` is the directory for the 1920x1080 PNGs. The Fedora aarch64 UI check runs that tour under Xvfb and llvmpipe and uploads `ui-screenshots-1920x1080`.
 
 Still to do, in this order:
 

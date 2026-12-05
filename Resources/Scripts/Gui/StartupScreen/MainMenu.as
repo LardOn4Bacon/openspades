@@ -55,11 +55,12 @@ namespace spades {
             float width = Manager.Renderer.ScreenWidth;
             float height = Manager.Renderer.ScreenHeight;
             float bar = spades::ConsoleBarHeight(height);
+            float s = spades::UiScale();
             PromptSpec = "A|Select;B|Quit;LB|Tab;RB|Tab;DPAD|Move";
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("StartupScreen", "Start");
-                button.Bounds = AABB2(width - 170.f, 20.f, 150.f, 30.f);
+                button.Bounds = AABB2(width - 170.f * s, 20.f * s, 150.f * s, 30.f * s);
                 @button.Activated = spades::ui::EventHandler(this.OnStartPressed);
                 AddChild(button);
             }
@@ -79,12 +80,12 @@ namespace spades {
             }
             {
                 UpdateCheckView view(Manager, ui.helper.PackageUpdateManager);
-                view.Bounds = AABB2(0.f, height - 40.f - bar, width, 40.f);
+                view.Bounds = AABB2(0.f, height - 40.f * s - bar, width, 40.f * s);
                 @view.OpenUpdateInfoURL = spades::ui::EventHandler(this.OnShowUpdateDetailsPressed);
                 AddChild(view);
             }
 
-            AABB2 clientArea(10.f, 100.f, width - 20.f, height - 150.f - bar);
+            AABB2 clientArea(10.f, 100.f * s, width - 20.f, height - 150.f * s - bar);
             StartupScreenGraphicsTab graphicsTab(ui, clientArea.max - clientArea.min);
             StartupScreenAudioTab audioTab(ui, clientArea.max - clientArea.min);
             StartupScreenGenericTab genericTab(ui, clientArea.max - clientArea.min);
@@ -115,7 +116,7 @@ namespace spades {
                 spades::ui::SimpleTabStrip tabStrip(Manager);
                 AddChild(tabStrip);
                 @this.tabStrip = tabStrip;
-                tabStrip.Bounds = AABB2(10.f, 70.f, width - 20.f, 24.f);
+                tabStrip.Bounds = AABB2(10.f, 70.f * s, width - 20.f, 24.f * s);
                 tabStrip.AddItem(_Tr("StartupScreen", "Graphics"), graphicsTab);
                 tabStrip.AddItem(_Tr("StartupScreen", "Audio"), audioTab);
                 tabStrip.AddItem(_Tr("StartupScreen", "Generic"), genericTab);
@@ -127,7 +128,7 @@ namespace spades {
                 spades::ui::UIElement @[] @tabStripItems = tabStrip.GetChildren();
                 float right = tabStripItems[tabStripItems.length - 1].Bounds.max.x +
                               tabStrip.Bounds.min.x + 10.f;
-                bypassStartupWindowCheck.Bounds = AABB2(right, 62.f, width - right - 20.f, 20.f);
+                bypassStartupWindowCheck.Bounds = AABB2(right, 62.f * s, width - right - 20.f, 20.f * s);
             }
 
             LoadConfig();

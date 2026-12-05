@@ -30,7 +30,10 @@ namespace spades {
             @this.ui = ui;
             @this.helper = ui.helper;
 
-            float winW = 180.f, winH = 32.f * 6.f - 2.f;
+            float winW = spades::UiPx(180.f);
+            float row = spades::UiPx(32.f);
+            float btnH = spades::UiPx(30.f);
+            float winH = row * 6.f - spades::UiPx(2.f);
             float winX = (Manager.Renderer.ScreenWidth - winW) * 0.5f;
             float winY = (Manager.Renderer.ScreenHeight - winH) * 0.5f;
 
@@ -45,48 +48,49 @@ namespace spades {
             {
                 spades::ui::Label label(Manager);
                 label.BackgroundColor = Vector4(0, 0, 0, 0.5f);
-                label.Bounds = AABB2(winX - 8.f, winY - 8.f, winW + 16.f, winH + 16.f);
+                label.Bounds = AABB2(winX - spades::UiPx(8.f), winY - spades::UiPx(8.f),
+                                     winW + spades::UiPx(16.f), winH + spades::UiPx(16.f));
                 AddChild(label);
             }
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Back to Game");
-                button.Bounds = AABB2(winX, winY, winW, 30.f);
+                button.Bounds = AABB2(winX, winY, winW, btnH);
                 @button.Activated = spades::ui::EventHandler(this.OnBackToGame);
                 AddChild(button);
             }
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Chat Log");
-                button.Bounds = AABB2(winX, winY + 32.f, winW, 30.f);
+                button.Bounds = AABB2(winX, winY + row, winW, btnH);
                 @button.Activated = spades::ui::EventHandler(this.OnChatLog);
                 AddChild(button);
             }
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Setup");
-                button.Bounds = AABB2(winX, winY + 64.f, winW, 30.f);
+                button.Bounds = AABB2(winX, winY + row * 2.f, winW, btnH);
                 @button.Activated = spades::ui::EventHandler(this.OnSetup);
                 AddChild(button);
             }
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Disconnect");
-                button.Bounds = AABB2(winX, winY + 160.f, winW, 30.f);
+                button.Bounds = AABB2(winX, winY + row * 5.f, winW, btnH);
                 @button.Activated = spades::ui::EventHandler(this.OnDisconnect);
                 AddChild(button);
             }
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Show FPS");
-                button.Bounds = AABB2(winX, winY + 96.f, winW, 30.f);
+                button.Bounds = AABB2(winX, winY + row * 3.f, winW, btnH);
                 @button.Activated = spades::ui::EventHandler(this.OnToggleStats);
                 AddChild(button);
             }
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Controller Test");
-                button.Bounds = AABB2(winX, winY + 128.f, winW, 30.f);
+                button.Bounds = AABB2(winX, winY + row * 4.f, winW, btnH);
                 @button.Activated = spades::ui::EventHandler(this.OnControllerTest);
                 AddChild(button);
             }

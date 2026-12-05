@@ -47,21 +47,23 @@ namespace spades {
             @this.ui = ui;
             @helper = ui.helper;
 
-            float mainWidth = size.x - 250.f;
+            float mainWidth = size.x - spades::UiPx(250.f);
+            float h = spades::UiPx(24.f);
+            float row = spades::UiPx(30.f);
 
             {
                 spades::ui::TextViewer e(Manager);
-                e.Bounds = AABB2(mainWidth + 10.f, 0.f, size.x - mainWidth - 10.f, size.y);
+                e.Bounds = AABB2(mainWidth + spades::UiPx(10.f), 0.f, size.x - mainWidth - spades::UiPx(10.f), size.y);
                 @e.Font = ui.fontManager.GuiFont;
                 e.Text = _Tr("StartupScreen", "Graphics Settings");
                 AddChild(e);
                 @helpView = e;
             }
 
-            AddLabel(0.f, 0.f, 24.f, _Tr("StartupScreen", "Resolution"));
+            AddLabel(0.f, 0.f, h, _Tr("StartupScreen", "Resolution"));
             {
                 StartupScreenGraphicsDisplayResolutionEditor e(ui);
-                e.Bounds = AABB2(100.f, 0.f, 124.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(100.f), 0.f, spades::UiPx(124.f), h);
                 AddChild(e);
                 @resEdit = e;
             }
@@ -69,7 +71,7 @@ namespace spades {
             {
                 spades::ui::CheckBox e(Manager);
                 e.Caption = _Tr("StartupScreen", "Fullscreen Mode");
-                e.Bounds = AABB2(230.f, 0.f, 200.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(230.f), 0.f, spades::UiPx(220.f), h);
                 HelpHandler(
                     helpView,
                     _Tr("StartupScreen",
@@ -80,11 +82,11 @@ namespace spades {
                 @fullscreenCheck = e;
             }
 
-            AddLabel(0.f, 30.f, 24.f, _Tr("StartupScreen", "Backend"));
+            AddLabel(0.f, row, h, _Tr("StartupScreen", "Backend"));
             {
                 spades::ui::RadioButton e(Manager);
                 e.Caption = _Tr("StartupScreen", "OpenGL");
-                e.Bounds = AABB2(100.f, 30.f, 140.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(100.f), row, spades::UiPx(140.f), h);
                 e.GroupName = "driver";
                 HelpHandler(
                     helpView,
@@ -98,7 +100,7 @@ namespace spades {
             {
                 spades::ui::RadioButton e(Manager);
                 e.Caption = _Tr("StartupScreen", "Software");
-                e.Bounds = AABB2(250.f, 30.f, 140.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(250.f), row, spades::UiPx(140.f), h);
                 e.GroupName = "driver";
                 HelpHandler(
                     helpView,
@@ -266,7 +268,7 @@ namespace spades {
 
                 cfg.Finalize();
                 cfg.SetHelpTextHandler(HelpTextHandler(this.HandleHelpText));
-                cfg.Bounds = AABB2(0.f, 60.f, mainWidth, size.y - 60.f);
+                cfg.Bounds = AABB2(0.f, row * 2.f, mainWidth, size.y - row * 2.f);
                 AddChild(cfg);
                 @configViewGL = cfg;
             }
@@ -281,7 +283,7 @@ namespace spades {
 
                 cfg.Finalize();
                 cfg.SetHelpTextHandler(HelpTextHandler(this.HandleHelpText));
-                cfg.Bounds = AABB2(0.f, 60.f, mainWidth, size.y - 60.f);
+                cfg.Bounds = AABB2(0.f, row * 2.f, mainWidth, size.y - row * 2.f);
                 AddChild(cfg);
                 @configViewSoftware = cfg;
             }
@@ -348,7 +350,7 @@ namespace spades {
             {
                 spades::ui::Field e(Manager);
                 AddChild(e);
-                e.Bounds = AABB2(0, 0, 45.f, 24.f);
+                e.Bounds = AABB2(0, 0, spades::UiPx(45.f), spades::UiPx(24.f));
                 e.DenyNonAscii = true;
                 @e.Changed = spades::ui::EventHandler(this.ValueEditHandler);
                 @widthField = e;
@@ -356,7 +358,7 @@ namespace spades {
             {
                 spades::ui::Field e(Manager);
                 AddChild(e);
-                e.Bounds = AABB2(53, 0, 45.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(53.f), 0, spades::UiPx(45.f), spades::UiPx(24.f));
                 e.DenyNonAscii = true;
                 @e.Changed = spades::ui::EventHandler(this.ValueEditHandler);
                 @heightField = e;
@@ -364,7 +366,7 @@ namespace spades {
             {
                 StartupScreenComboBoxDropdownButton e(Manager);
                 AddChild(e);
-                e.Bounds = AABB2(100, 0, 24.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(100.f), 0, spades::UiPx(24.f), spades::UiPx(24.f));
                 @e.Activated = spades::ui::EventHandler(this.ShowDropdown);
                 @dropdownButton = e;
             }
@@ -483,22 +485,24 @@ namespace spades {
             @this.ui = ui;
             @helper = ui.helper;
 
-            float mainWidth = size.x - 250.f;
+            float mainWidth = size.x - spades::UiPx(250.f);
+            float h = spades::UiPx(24.f);
+            float row = spades::UiPx(30.f);
 
             {
                 spades::ui::TextViewer e(Manager);
-                e.Bounds = AABB2(mainWidth + 10.f, 0.f, size.x - mainWidth - 10.f, size.y);
+                e.Bounds = AABB2(mainWidth + spades::UiPx(10.f), 0.f, size.x - mainWidth - spades::UiPx(10.f), size.y);
                 @e.Font = ui.fontManager.GuiFont;
                 e.Text = _Tr("StartupScreen", "Audio Settings");
                 AddChild(e);
                 @helpView = e;
             }
 
-            AddLabel(0.f, 0.f, 24.f, _Tr("StartupScreen", "Backend"));
+            AddLabel(0.f, 0.f, h, _Tr("StartupScreen", "Backend"));
             {
                 spades::ui::RadioButton e(Manager);
                 e.Caption = _Tr("StartupScreen", "OpenAL");
-                e.Bounds = AABB2(100.f, 0.f, 100.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(100.f), 0.f, spades::UiPx(120.f), h);
                 e.GroupName = "driver";
                 HelpHandler(
                     helpView,
@@ -512,7 +516,7 @@ namespace spades {
             {
                 spades::ui::RadioButton e(Manager);
                 e.Caption = _Tr("StartupScreen", "YSR");
-                e.Bounds = AABB2(210.f, 0.f, 100.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(230.f), 0.f, spades::UiPx(100.f), h);
                 e.GroupName = "driver";
                 HelpHandler(
                     helpView,
@@ -527,7 +531,7 @@ namespace spades {
                 spades::ui::RadioButton e(Manager);
                 //! The name of audio driver that outputs no audio.
                 e.Caption = _Tr("StartupScreen", "Null");
-                e.Bounds = AABB2(320.f, 0.f, 100.f, 24.f);
+                e.Bounds = AABB2(spades::UiPx(340.f), 0.f, spades::UiPx(100.f), h);
                 e.GroupName = "driver";
                 HelpHandler(helpView, _Tr("StartupScreen", "Disables audio output.")).Watch(e);
                 @e.Activated = spades::ui::EventHandler(this.OnDriverNull);
@@ -560,7 +564,7 @@ namespace spades {
 
                 cfg.Finalize();
                 cfg.SetHelpTextHandler(HelpTextHandler(this.HandleHelpText));
-                cfg.Bounds = AABB2(0.f, 30.f, mainWidth, size.y - 30.f);
+                cfg.Bounds = AABB2(0.f, row, mainWidth, size.y - row);
                 AddChild(cfg);
                 @configViewOpenAL = cfg;
             }
@@ -577,7 +581,7 @@ namespace spades {
 
                 cfg.Finalize();
                 cfg.SetHelpTextHandler(HelpTextHandler(this.HandleHelpText));
-                cfg.Bounds = AABB2(0.f, 30.f, mainWidth, size.y - 30.f);
+                cfg.Bounds = AABB2(0.f, row, mainWidth, size.y - row);
                 AddChild(cfg);
                 @configViewYSR = cfg;
             }

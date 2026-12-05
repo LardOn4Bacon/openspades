@@ -6,6 +6,24 @@
 # SquareFontBig.png exists. It is not copied into the uploaded archive.
 set -euo pipefail
 
+forbid_pointer_before_mouse() {
+	local log=$1 msg=$2 name=$3
+	if grep -F 'UI pointer drawn before mouse move' "$log" ||
+		{ [ -f "$msg" ] && grep -F 'UI pointer drawn before mouse move' "$msg"; }; then
+		echo "$name drew the menu pointer before the mouse moved." >&2
+		exit 1
+	fi
+}
+
+require_pointer_hidden() {
+	local log=$1 msg=$2 name=$3
+	if ! grep -F 'UI pointer hidden' "$log" &&
+		{ [ ! -f "$msg" ] || ! grep -F 'UI pointer hidden' "$msg"; }; then
+		echo "$name did not record the menu pointer as hidden." >&2
+		exit 1
+	fi
+}
+
 forbid_stale_images() {
 	local log=$1 msg=$2 name=$3
 	if grep -F 'deleted while the image is still alive' "$log" "$msg"; then
@@ -62,7 +80,7 @@ run_ui() {
 	# driver accepts the defaults.
 	# The main screen opens OpenAL. This container has no sound device, so
 	# the null driver keeps the frame loop and the GC running.
-	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\n' \
+	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\ncg_uiScale: 1\n' \
 		"$renderer" >"$home/openspades/Resources/SPConfig.cfg"
 
 	log="/tmp/openspades-ui-$name.txt"
@@ -133,6 +151,8 @@ run_ui() {
 		exit 1
 	fi
 	forbid_stale_images "$log" "$msg" "$name"
+	forbid_pointer_before_mouse "$log" "$msg" "$name"
+	require_pointer_hidden "$log" "$msg" "$name"
 	echo "$name renderer stayed in the frame loop."
 }
 
@@ -149,7 +169,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-menu-connect.txt
 set +e
@@ -227,6 +247,8 @@ if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "menu-connect"
+forbid_pointer_before_mouse "$log" "$msg" "menu-connect"
+require_pointer_hidden "$log" "$msg" "menu-connect"
 echo "Menu connect UI check passed."
 
 # Main screen, then a client whose map is delayed so the connect splash
@@ -238,7 +260,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-joincycle.txt
 set +e
@@ -306,6 +328,7 @@ if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log"
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "join-cycle"
+forbid_pointer_before_mouse "$log" "$msg" "join-cycle"
 echo "Join cycle UI check passed."
 
 # A connect is where the device GC crash happened: ConsoleScreen::AddLine
@@ -317,7 +340,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 1\nr_water: 2\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 1\nr_water: 2\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-connect.txt
 set +e
@@ -386,6 +409,7 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "connect"
+forbid_pointer_before_mouse "$log" "$msg" "connect"
 echo "Connect UI check passed."
 
 # A real client world: one player, the map, models, the HUD, the limbo menu,
@@ -396,7 +420,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 0\nr_water: 1\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 1\nr_modelShadows: 1\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\nr_radiosity: 0\nr_water: 1\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 1\nr_modelShadows: 1\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-world.txt
 set +e
@@ -456,6 +480,7 @@ if [ "$code" -ne 124 ] && [ "$code" -ne 137 ] && [ "$code" -ne 0 ]; then
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "world"
+forbid_pointer_before_mouse "$log" "$msg" "world"
 echo "In-game world UI check passed."
 
 # Headless Weston gives SDL a real Wayland socket and an EGL context, so
@@ -489,7 +514,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\n' \
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-wayland.txt
 set +e
@@ -562,6 +587,8 @@ if ! grep -F 'SDL text input active: no' "$log" "$msg"; then
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "wayland"
+forbid_pointer_before_mouse "$log" "$msg" "wayland"
+require_pointer_hidden "$log" "$msg" "wayland"
 echo "Wayland UI check passed."
 
 # The device launches via openspades.sh, shows the startup window, then the
@@ -572,7 +599,7 @@ rm -rf "$home"
 mkdir -p "$home/openspades/Resources"
 cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 1\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\n' \
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 1\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\ncg_uiScale: 1\n' \
 	>"$home/openspades/Resources/SPConfig.cfg"
 log=/tmp/openspades-ui-launcher.txt
 set +e
@@ -681,10 +708,12 @@ if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log"
 	exit 1
 fi
 forbid_stale_images "$log" "$msg" "launcher"
+forbid_pointer_before_mouse "$log" "$msg" "launcher"
+require_pointer_hidden "$log" "$msg" "launcher"
 echo "Launcher UI check passed."
 
-# 1920x1080 controller screens. OPENSPADES_UI_BEFORE keeps the previous
-# focus box so the same tour saves a before image and an after image.
+# 1920x1080 controller screens. The before pass sets cg_uiScale to 1.
+# The after pass uses the default, tuned for a 7-inch 1080p panel.
 check_png_size() {
 	local file=$1
 	python3 - "$file" <<'PY'
@@ -709,8 +738,13 @@ run_ui_tour() {
 	mkdir -p "$home/openspades/Resources" "$shots"
 	cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 	cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
-	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1920\nr_videoHeight: 1080\ncl_showStartupWindow: %s\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 0\n' \
+	local ui_scale=2
+	if [ "$before" = before ]; then
+		ui_scale=1
+	fi
+	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1920\nr_videoHeight: 1080\ncl_showStartupWindow: %s\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 0\ncg_uiScale: %s\n' \
 		"$([ "$mode" = startup ] && echo 1 || echo 0)" \
+		"$ui_scale" \
 		>"$home/openspades/Resources/SPConfig.cfg"
 	local log="/tmp/openspades-ui-tour-$label.txt"
 	local -a extra=()
@@ -719,9 +753,6 @@ run_ui_tour() {
 	fi
 	if [ "$mode" = world ]; then
 		extra+=(OPENSPADES_OFFLINE_WORLD=1 OPENSPADES_LOAD_MAP=Maps/Title.vxl)
-	fi
-	if [ "$before" = before ]; then
-		extra+=(OPENSPADES_UI_BEFORE=1)
 	fi
 	local -a args=()
 	if [ "$mode" = world ]; then
@@ -777,6 +808,8 @@ run_ui_tour() {
 		exit 1
 	fi
 	forbid_stale_images "$log" "$msg" "ui tour $label"
+	forbid_pointer_before_mouse "$log" "$msg" "ui tour $label"
+	require_pointer_hidden "$log" "$msg" "ui tour $label"
 	local name
 	local expect
 	case "$mode" in

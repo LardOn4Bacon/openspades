@@ -77,8 +77,9 @@ namespace spades {
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Close");
-                button.Bounds = AABB2(contentsLeft + contentsWidth - 150.f,
-                                      contentsTop + contentsHeight - 30.f, 150.f, 30.f);
+                button.Bounds = AABB2(contentsLeft + contentsWidth - spades::UiPx(150.f),
+                                      contentsTop + contentsHeight - spades::UiPx(30.f),
+                                      spades::UiPx(150.f), spades::UiPx(30.f));
                 @button.Activated = spades::ui::EventHandler(this.OnOkPressed);
                 AddChild(button);
             }
@@ -86,7 +87,8 @@ namespace spades {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Say Global");
                 button.Bounds =
-                    AABB2(contentsLeft, contentsTop + contentsHeight - 30.f, 150.f, 30.f);
+                    AABB2(contentsLeft, contentsTop + contentsHeight - spades::UiPx(30.f),
+                          spades::UiPx(150.f), spades::UiPx(30.f));
                 @button.Activated = spades::ui::EventHandler(this.OnGlobalChat);
                 AddChild(button);
                 @this.sayButton1 = button;
@@ -95,7 +97,9 @@ namespace spades {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("Client", "Say Team");
                 button.Bounds =
-                    AABB2(contentsLeft + 155.f, contentsTop + contentsHeight - 30.f, 150.f, 30.f);
+                    AABB2(contentsLeft + spades::UiPx(155.f),
+                          contentsTop + contentsHeight - spades::UiPx(30.f), spades::UiPx(150.f),
+                          spades::UiPx(30.f));
                 @button.Activated = spades::ui::EventHandler(this.OnTeamChat);
                 AddChild(button);
                 @this.sayButton2 = button;

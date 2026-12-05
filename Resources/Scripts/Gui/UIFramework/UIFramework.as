@@ -629,12 +629,15 @@ namespace spades {
                     spades::DrawPromptBar(renderer, RootElement.Font, prompt);
 
                 // render cursor
+                bool pointerDrawn = false;
                 if (PointerVisible) {
                     Cursor @c = GetCurrentCursor();
                     if (c !is null) {
                         c.Render(MouseCursorPosition);
+                        pointerDrawn = true;
                     }
                 }
+                spades::NoteUIPointer(pointerDrawn);
             }
 
             void Copy(string text) { SetClipboardData(text); }

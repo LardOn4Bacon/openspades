@@ -26,6 +26,7 @@
 #include "Fonts.h"
 #include "IRenderer.h"
 #include "Quake3Font.h"
+#include "UIScale.h"
 #include <Core/FileManager.h>
 
 namespace spades {
@@ -69,6 +70,7 @@ namespace spades {
 		} // namespace
 
 		FontManager::FontManager(IRenderer *renderer) {
+			float scale = UIScale();
 			{
 				auto font = Handle<Quake3Font>::New(
 				  renderer,
@@ -79,18 +81,22 @@ namespace spades {
 				squareDesignFont = std::move(font).Cast<IFont>();
 			}
 			largeFont = Handle<ngclient::FTFont>::New(
-			              renderer, GlobalFontInfo::GetInstance().guiFontSet, 34.f, 48.f)
+			              renderer, GlobalFontInfo::GetInstance().guiFontSet, 34.f * scale,
+			              48.f * scale)
 			              .Cast<IFont>();
 			mediumFont = Handle<ngclient::FTFont>::New(
-			               renderer, GlobalFontInfo::GetInstance().guiFontSet, 24.f, 32.f)
+			               renderer, GlobalFontInfo::GetInstance().guiFontSet, 24.f * scale,
+			               32.f * scale)
 			               .Cast<IFont>();
 			headingFont = Handle<ngclient::FTFont>::New(
-			                renderer, GlobalFontInfo::GetInstance().guiFontSet, 20.f, 26.f)
+			                renderer, GlobalFontInfo::GetInstance().guiFontSet, 20.f * scale,
+			                26.f * scale)
 			                .Cast<IFont>();
 			guiFont = Handle<ngclient::FTFont>::New(
-			            renderer, GlobalFontInfo::GetInstance().guiFontSet, 16.f, 20.f)
+			            renderer, GlobalFontInfo::GetInstance().guiFontSet, 16.f * scale,
+			            20.f * scale)
 			            .Cast<IFont>();
-			SPLog("Font manager ready");
+			SPLog("Font manager ready (ui scale %.2f)", scale);
 		}
 
 		FontManager::~FontManager() {}

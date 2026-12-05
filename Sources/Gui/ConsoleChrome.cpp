@@ -35,6 +35,7 @@
 #include <Client/IFont.h>
 #include <Client/IImage.h>
 #include <Client/IRenderer.h>
+#include <Client/UIScale.h>
 #include <ScriptBindings/ScriptManager.h>
 
 #ifdef _WIN32
@@ -161,13 +162,15 @@ namespace spades {
 		bool ConsoleChromeOn() { return !EnvOn("OPENSPADES_UI_BEFORE"); }
 
 		float ConsoleBarHeight(float screenHeight) {
+			(void)screenHeight;
 			if (!ConsoleChromeOn())
 				return 0.f;
-			float height = screenHeight * (96.f / 1080.f);
-			if (height < 72.f)
-				height = 72.f;
-			if (height > 120.f)
-				height = 120.f;
+			// 48 design pixels. At the RP6 default scale of 2 this is 96px.
+			float height = client::UIPx(48.f);
+			if (height < 36.f)
+				height = 36.f;
+			if (height > 140.f)
+				height = 140.f;
 			return std::floor(height);
 		}
 
@@ -205,11 +208,12 @@ namespace spades {
 			SetNP(renderer, 1.f, 0.78f, 0.18f, 0.95f);
 			renderer.DrawImage(white, AABB2(0.f, top, screenWidth, 3.f));
 
-			float scale = bar / 52.f;
-			if (scale < 1.15f)
-				scale = 1.15f;
-			if (scale > 2.1f)
-				scale = 2.1f;
+			// The GUI font is already sized by cg_uiScale. Shrink only when a
+			// label would be taller than the bar.
+			float scale = 1.f;
+			Vector2 sample = font.Measure("Ag");
+			if (sample.y > bar * 0.62f && sample.y > 0.f)
+				scale = (bar * 0.62f) / sample.y;
 			float glyph = bar * 0.56f;
 			float cursor = 28.f;
 			float midY = top + bar * 0.5f;

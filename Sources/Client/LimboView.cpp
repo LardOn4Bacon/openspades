@@ -32,6 +32,7 @@
 #include "World.h"
 #include <Core/Strings.h>
 #include <Gui/ConsoleChrome.h>
+#include "UIScale.h"
 
 namespace spades {
 	namespace client {
@@ -39,19 +40,20 @@ namespace spades {
 		// TODO: make limbo view scriptable using the existing
 		//       UI framework.
 
-		static float contentsWidth = 800.f;
+		static float LimboContentsWidth() { return UIPx(800.f); }
 
 		LimboView::LimboView(Client *client) : client(client), renderer(client->GetRenderer()) {
 			// layout now!
-			float menuWidth = 200.f;
+			float menuWidth = UIPx(200.f);
 			float menuHeight = menuWidth / 8.f;
-			float rowHeight = menuHeight + 3.f;
+			float rowHeight = menuHeight + UIPx(3.f);
+			float contentsWidth = LimboContentsWidth();
 
 			float left = (renderer.ScreenWidth() - contentsWidth) * .5f;
-			float top = renderer.ScreenHeight() - 150.f - gui::ConsoleBarHeight(renderer.ScreenHeight());
+			float top = renderer.ScreenHeight() - UIPx(150.f) - gui::ConsoleBarHeight(renderer.ScreenHeight());
 
-			float teamX = left + 10.f;
-			float firstY = top + 35.f;
+			float teamX = left + UIPx(10.f);
+			float firstY = top + UIPx(35.f);
 
 			World *w = client->GetWorld();
 
@@ -64,7 +66,7 @@ namespace spades {
 			                         AABB2(teamX, firstY + rowHeight * 2.f, menuWidth, menuHeight),
 			                         w ? w->GetTeam(2).name : "Spectator"));
 
-			float weapX = left + 260.f;
+			float weapX = left + UIPx(260.f);
 
 			items.push_back(MenuItem(MenuWeaponRifle, AABB2(weapX, firstY, menuWidth, menuHeight),
 			                         _Tr("Client", "Rifle")));
@@ -77,7 +79,8 @@ namespace spades {
 
 			//! The "Spawn" button that you press when you're ready to "spawn".
 			items.push_back(MenuItem(MenuSpawn,
-			                         AABB2(left + contentsWidth - 266.f, firstY + 4.f, 256.f, 64.f),
+			                         AABB2(left + contentsWidth - UIPx(266.f), firstY + UIPx(4.f),
+			                               UIPx(256.f), UIPx(64.f)),
 			                         _Tr("Client", "Spawn")));
 
 			cursorPos = MakeVector2(renderer.ScreenWidth() * .5f, renderer.ScreenHeight() * .5f);
@@ -264,20 +267,21 @@ namespace spades {
 			Handle<IImage> menuItemBigImage = renderer.RegisterImage("Gfx/Limbo/BigMenuItem.png");
 			IFont &font = client->fontManager->GetGuiFont();
 
+			float contentsWidth = LimboContentsWidth();
 			float left = (renderer.ScreenWidth() - contentsWidth) * .5f;
-			float top = renderer.ScreenHeight() - 150.f - gui::ConsoleBarHeight(renderer.ScreenHeight());
+			float top = renderer.ScreenHeight() - UIPx(150.f) - gui::ConsoleBarHeight(renderer.ScreenHeight());
 			{
 				std::string msg = _Tr("Client", "Select Team:");
 				Vector2 pos;
-				pos.x = left + 10.f;
-				pos.y = top + 10.f;
+				pos.x = left + UIPx(10.f);
+				pos.y = top + UIPx(10.f);
 				font.DrawShadow(msg, pos, 1.f, MakeVector4(1, 1, 1, 1), MakeVector4(0, 0, 0, 0.4f));
 			}
 			if (selectedTeam != 2) {
 				std::string msg = _Tr("Client", "Select Weapon:");
 				Vector2 pos;
-				pos.x = left + 260.f;
-				pos.y = top + 10.f;
+				pos.x = left + UIPx(260.f);
+				pos.y = top + UIPx(10.f);
 				font.DrawShadow(msg, pos, 1.f, MakeVector4(1, 1, 1, 1), MakeVector4(0, 0, 0, 0.4f));
 			}
 
@@ -342,7 +346,7 @@ namespace spades {
 						msg = client->GetWorld()->GetTeam(1).name;
 					Vector2 size = font.Measure(msg);
 					Vector2 pos;
-					pos.x = item.rect.GetMinX() + 5.f;
+					pos.x = item.rect.GetMinX() + UIPx(5.f);
 					pos.y = item.rect.GetMinY() + (item.rect.GetHeight() - size.y) / 2.f;
 					font.DrawShadow(msg, pos, 1.f, MakeVector4(1, 1, 1, 1),
 					                MakeVector4(0, 0, 0, 0.4f));
@@ -350,7 +354,7 @@ namespace spades {
 						std::stringstream ss;
 						ss << index;
 						msg = ss.str();
-						pos.x = item.rect.GetMaxX() - 5.f - font.Measure(msg).x;
+						pos.x = item.rect.GetMaxX() - UIPx(5.f) - font.Measure(msg).x;
 						font.DrawShadow(msg, pos, 1.f, MakeVector4(1, 1, 1, 1),
 						                MakeVector4(0, 0, 0, 0.4f));
 					}

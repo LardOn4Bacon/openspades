@@ -89,22 +89,27 @@ namespace spades {
             @this.ui = ui;
             @this.helper = ui.helper;
 
-            float contentsWidth = 750.f;
+            float contentsWidth = spades::UiPx(750.f);
             float contentsLeft = (Manager.Renderer.ScreenWidth - contentsWidth) * 0.5f;
-            float footerPos = Manager.Renderer.ScreenHeight - 50.f -
+            float topY = spades::UiPx(200.f);
+            float rowH = spades::UiPx(30.f);
+            float headerY = spades::UiPx(240.f);
+            float listY = spades::UiPx(270.f);
+            float footerPos = Manager.Renderer.ScreenHeight - spades::UiPx(50.f) -
                               spades::ConsoleBarHeight(Manager.Renderer.ScreenHeight);
             PromptSpec = "A|Select;B|Quit;LB|Page;RB|Page;DPAD|Move";
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("MainScreen", "Connect");
-                button.Bounds = AABB2(contentsLeft + contentsWidth - 150.f, 200.f, 150.f, 30.f);
+                button.Bounds = AABB2(contentsLeft + contentsWidth - spades::UiPx(150.f), topY,
+                                      spades::UiPx(150.f), rowH);
                 @button.Activated = spades::ui::EventHandler(this.OnConnectPressed);
                 AddChild(button);
                 @connectButton = button;
             }
             {
                 @addressField = spades::ui::Field(Manager);
-                addressField.Bounds = AABB2(contentsLeft, 200, contentsWidth - 240.f, 30.f);
+                addressField.Bounds = AABB2(contentsLeft, topY, contentsWidth - spades::UiPx(240.f), rowH);
                 addressField.Placeholder = _Tr("MainScreen", "Quick Connect");
                 addressField.Text = cg_lastQuickConnectHost.StringValue;
                 @addressField.Changed = spades::ui::EventHandler(this.OnAddressChanged);
@@ -113,7 +118,8 @@ namespace spades {
             {
                 @protocol3Button = ProtocolButton(Manager);
                 protocol3Button.Bounds =
-                    AABB2(contentsLeft + contentsWidth - 240.f + 6.f, 200, 40.f, 30.f);
+                    AABB2(contentsLeft + contentsWidth - spades::UiPx(240.f) + spades::UiPx(6.f),
+                          topY, spades::UiPx(40.f), rowH);
                 protocol3Button.Caption = _Tr("MainScreen", "0.75");
                 @protocol3Button.Activated = spades::ui::EventHandler(this.OnProtocol3Pressed);
                 protocol3Button.Toggle = true;
@@ -123,7 +129,8 @@ namespace spades {
             {
                 @protocol4Button = ProtocolButton(Manager);
                 protocol4Button.Bounds =
-                    AABB2(contentsLeft + contentsWidth - 200.f + 6.f, 200, 40.f, 30.f);
+                    AABB2(contentsLeft + contentsWidth - spades::UiPx(200.f) + spades::UiPx(6.f),
+                          topY, spades::UiPx(40.f), rowH);
                 protocol4Button.Caption = _Tr("MainScreen", "0.76");
                 @protocol4Button.Activated = spades::ui::EventHandler(this.OnProtocol4Pressed);
                 protocol4Button.Toggle = true;
@@ -133,40 +140,45 @@ namespace spades {
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("MainScreen", "Quit");
-                button.Bounds = AABB2(contentsLeft + contentsWidth - 100.f, footerPos, 100.f, 30.f);
+                button.Bounds = AABB2(contentsLeft + contentsWidth - spades::UiPx(100.f), footerPos,
+                                      spades::UiPx(100.f), rowH);
                 @button.Activated = spades::ui::EventHandler(this.OnQuitPressed);
                 AddChild(button);
             }
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("MainScreen", "Credits");
-                button.Bounds = AABB2(contentsLeft + contentsWidth - 202.f, footerPos, 100.f, 30.f);
+                button.Bounds = AABB2(contentsLeft + contentsWidth - spades::UiPx(202.f), footerPos,
+                                      spades::UiPx(100.f), rowH);
                 @button.Activated = spades::ui::EventHandler(this.OnCreditsPressed);
                 AddChild(button);
             }
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("MainScreen", "Setup");
-                button.Bounds = AABB2(contentsLeft + contentsWidth - 304.f, footerPos, 100.f, 30.f);
+                button.Bounds = AABB2(contentsLeft + contentsWidth - spades::UiPx(304.f), footerPos,
+                                      spades::UiPx(100.f), rowH);
                 @button.Activated = spades::ui::EventHandler(this.OnSetupPressed);
                 AddChild(button);
             }
             {
                 RefreshButton button(Manager);
-                button.Bounds = AABB2(contentsLeft + contentsWidth - 364.f, footerPos, 30.f, 30.f);
+                button.Bounds = AABB2(contentsLeft + contentsWidth - spades::UiPx(364.f), footerPos,
+                                      rowH, rowH);
                 @button.Activated = spades::ui::EventHandler(this.OnRefreshServerListPressed);
                 AddChild(button);
             }
             {
                 spades::ui::Label label(Manager);
                 label.Text = _Tr("MainScreen", "Filter");
-                label.Bounds = AABB2(contentsLeft, footerPos, 50.f, 30.f);
+                label.Bounds = AABB2(contentsLeft, footerPos, spades::UiPx(50.f), rowH);
                 label.Alignment = Vector2(0.f, 0.5f);
                 AddChild(label);
             }
             {
                 @filterProtocol3Button = ProtocolButton(Manager);
-                filterProtocol3Button.Bounds = AABB2(contentsLeft + 50.f, footerPos, 40.f, 30.f);
+                filterProtocol3Button.Bounds =
+                    AABB2(contentsLeft + spades::UiPx(50.f), footerPos, spades::UiPx(40.f), rowH);
                 filterProtocol3Button.Caption = _Tr("MainScreen", "0.75");
                 @filterProtocol3Button.Activated
                 = spades::ui::EventHandler(this.OnFilterProtocol3Pressed);
@@ -175,7 +187,8 @@ namespace spades {
             }
             {
                 @filterProtocol4Button = ProtocolButton(Manager);
-                filterProtocol4Button.Bounds = AABB2(contentsLeft + 90.f, footerPos, 40.f, 30.f);
+                filterProtocol4Button.Bounds =
+                    AABB2(contentsLeft + spades::UiPx(90.f), footerPos, spades::UiPx(40.f), rowH);
                 filterProtocol4Button.Caption = _Tr("MainScreen", "0.76");
                 @filterProtocol4Button.Activated
                 = spades::ui::EventHandler(this.OnFilterProtocol4Pressed);
@@ -184,7 +197,8 @@ namespace spades {
             }
             {
                 @filterEmptyButton = ProtocolButton(Manager);
-                filterEmptyButton.Bounds = AABB2(contentsLeft + 135.f, footerPos, 50.f, 30.f);
+                filterEmptyButton.Bounds =
+                    AABB2(contentsLeft + spades::UiPx(135.f), footerPos, spades::UiPx(50.f), rowH);
                 filterEmptyButton.Caption = _Tr("MainScreen", "Empty");
                 @filterEmptyButton.Activated = spades::ui::EventHandler(this.OnFilterEmptyPressed);
                 filterEmptyButton.Toggle = true;
@@ -192,7 +206,8 @@ namespace spades {
             }
             {
                 @filterFullButton = ProtocolButton(Manager);
-                filterFullButton.Bounds = AABB2(contentsLeft + 185.f, footerPos, 70.f, 30.f);
+                filterFullButton.Bounds =
+                    AABB2(contentsLeft + spades::UiPx(185.f), footerPos, spades::UiPx(70.f), rowH);
                 filterFullButton.Caption = _Tr("MainScreen", "Not Full");
                 @filterFullButton.Activated = spades::ui::EventHandler(this.OnFilterFullPressed);
                 filterFullButton.Toggle = true;
@@ -200,67 +215,72 @@ namespace spades {
             }
             {
                 @filterField = spades::ui::Field(Manager);
-                filterField.Bounds = AABB2(contentsLeft + 260.f, footerPos, 120.f, 30.f);
+                filterField.Bounds =
+                    AABB2(contentsLeft + spades::UiPx(260.f), footerPos, spades::UiPx(120.f), rowH);
                 filterField.Placeholder = _Tr("MainScreen", "Filter");
                 @filterField.Changed = spades::ui::EventHandler(this.OnFilterTextChanged);
                 AddChild(filterField);
             }
             {
                 @serverList = spades::ui::ListView(Manager);
-                serverList.Bounds = AABB2(contentsLeft, 270.f, contentsWidth, footerPos - 280.f);
+                float listH = footerPos - listY - spades::UiPx(10.f);
+                if (listH < spades::UiPx(48.f))
+                    listH = spades::UiPx(48.f);
+                serverList.Bounds = AABB2(contentsLeft, listY, contentsWidth, listH);
                 AddChild(serverList);
             }
             {
                 ServerListHeader header(Manager);
-                header.Bounds = AABB2(contentsLeft + 2.f, 240.f, 300.f - 2.f, 30.f);
+                header.Bounds = AABB2(contentsLeft + spades::UiPx(2.f), headerY,
+                                      spades::UiPx(300.f) - spades::UiPx(2.f), rowH);
                 header.Text = _Tr("MainScreen", "Server Name");
                 @header.Activated = spades::ui::EventHandler(this.SortServerListByName);
                 AddChild(header);
             }
             {
                 ServerListHeader header(Manager);
-                header.Bounds = AABB2(contentsLeft + 300.f, 240.f, 100.f, 30.f);
+                header.Bounds = AABB2(contentsLeft + spades::UiPx(300.f), headerY, spades::UiPx(100.f), rowH);
                 header.Text = _Tr("MainScreen", "Players");
                 @header.Activated = spades::ui::EventHandler(this.SortServerListByNumPlayers);
                 AddChild(header);
             }
             {
                 ServerListHeader header(Manager);
-                header.Bounds = AABB2(contentsLeft + 400.f, 240.f, 150.f, 30.f);
+                header.Bounds = AABB2(contentsLeft + spades::UiPx(400.f), headerY, spades::UiPx(150.f), rowH);
                 header.Text = _Tr("MainScreen", "Map Name");
                 @header.Activated = spades::ui::EventHandler(this.SortServerListByMapName);
                 AddChild(header);
             }
             {
                 ServerListHeader header(Manager);
-                header.Bounds = AABB2(contentsLeft + 550.f, 240.f, 80.f, 30.f);
+                header.Bounds = AABB2(contentsLeft + spades::UiPx(550.f), headerY, spades::UiPx(80.f), rowH);
                 header.Text = _Tr("MainScreen", "Game Mode");
                 @header.Activated = spades::ui::EventHandler(this.SortServerListByGameMode);
                 AddChild(header);
             }
             {
                 ServerListHeader header(Manager);
-                header.Bounds = AABB2(contentsLeft + 630.f, 240.f, 50.f, 30.f);
+                header.Bounds = AABB2(contentsLeft + spades::UiPx(630.f), headerY, spades::UiPx(50.f), rowH);
                 header.Text = _Tr("MainScreen", "Ver.");
                 @header.Activated = spades::ui::EventHandler(this.SortServerListByProtocol);
                 AddChild(header);
             }
             {
                 ServerListHeader header(Manager);
-                header.Bounds = AABB2(contentsLeft + 680.f, 240.f, 50.f, 30.f);
+                header.Bounds = AABB2(contentsLeft + spades::UiPx(680.f), headerY, spades::UiPx(50.f), rowH);
                 header.Text = _Tr("MainScreen", "Loc.");
                 @header.Activated = spades::ui::EventHandler(this.SortServerListByCountry);
                 AddChild(header);
             }
             {
                 @loadingView = MainScreenServerListLoadingView(Manager);
-                loadingView.Bounds = AABB2(contentsLeft, 240.f, contentsWidth, 100.f);
+                loadingView.Bounds = AABB2(contentsLeft, headerY, contentsWidth, spades::UiPx(100.f));
                 loadingView.Visible = false;
                 AddChild(loadingView);
             }
             {
                 @errorView = MainScreenServerListErrorView(Manager);
-                errorView.Bounds = AABB2(contentsLeft, 240.f, contentsWidth, 100.f);
+                errorView.Bounds = AABB2(contentsLeft, headerY, contentsWidth, spades::UiPx(100.f));
                 errorView.Visible = false;
                 AddChild(errorView);
             }
