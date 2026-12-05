@@ -58,8 +58,10 @@ namespace spades {
 
             float contentsWidth = 700.f;
             float contentsLeft = (Manager.Renderer.ScreenWidth - contentsWidth) * 0.5f;
-            contentsHeight = Manager.Renderer.ScreenHeight - 200.f;
+            contentsHeight = Manager.Renderer.ScreenHeight - 200.f -
+                             spades::ConsoleBarHeight(Manager.Renderer.ScreenHeight);
             contentsTop = (Manager.Renderer.ScreenHeight - contentsHeight - 106.f) * 0.5f;
+            PromptSpec = "A|Select;B|Back;DPAD|Move";
             {
                 spades::ui::Label label(Manager);
                 label.BackgroundColor = Vector4(0, 0, 0, 0.4f);

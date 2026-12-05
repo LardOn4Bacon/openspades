@@ -43,6 +43,7 @@ namespace spades {
 
         private ConfigItem cl_showStartupWindow("cl_showStartupWindow", "-1");
         private bool advancedTabVisible = false;
+        private spades::ui::SimpleTabStrip @tabStrip;
 
         StartupScreenMainMenu(StartupScreenUI @ui) {
             super(ui.manager);
@@ -53,6 +54,8 @@ namespace spades {
 
             float width = Manager.Renderer.ScreenWidth;
             float height = Manager.Renderer.ScreenHeight;
+            float bar = spades::ConsoleBarHeight(height);
+            PromptSpec = "A|Select;B|Quit;LB|Tab;RB|Tab;DPAD|Move";
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("StartupScreen", "Start");
@@ -76,12 +79,12 @@ namespace spades {
             }
             {
                 UpdateCheckView view(Manager, ui.helper.PackageUpdateManager);
-                view.Bounds = AABB2(0.f, height - 40.f, width, 40.f);
+                view.Bounds = AABB2(0.f, height - 40.f - bar, width, 40.f);
                 @view.OpenUpdateInfoURL = spades::ui::EventHandler(this.OnShowUpdateDetailsPressed);
                 AddChild(view);
             }
 
-            AABB2 clientArea(10.f, 100.f, width - 20.f, height - 150.f);
+            AABB2 clientArea(10.f, 100.f, width - 20.f, height - 150.f - bar);
             StartupScreenGraphicsTab graphicsTab(ui, clientArea.max - clientArea.min);
             StartupScreenAudioTab audioTab(ui, clientArea.max - clientArea.min);
             StartupScreenGenericTab genericTab(ui, clientArea.max - clientArea.min);
@@ -111,6 +114,7 @@ namespace spades {
             {
                 spades::ui::SimpleTabStrip tabStrip(Manager);
                 AddChild(tabStrip);
+                @this.tabStrip = tabStrip;
                 tabStrip.Bounds = AABB2(10.f, 70.f, width - 20.f, 24.f);
                 tabStrip.AddItem(_Tr("StartupScreen", "Graphics"), graphicsTab);
                 tabStrip.AddItem(_Tr("StartupScreen", "Audio"), audioTab);
@@ -204,6 +208,25 @@ namespace spades {
         }
 
         private void OnStartPressed(spades::ui::UIElement @sender) { Start(); }
+
+        bool GamepadPage(int dir) {
+            if (tabStrip is null)
+                return false;
+            return tabStrip.Step(dir);
+        }
+
+        void TourFocusGraphics() {
+            if (graphicsTab !is null)
+                Manager.FocusFirstIn(graphicsTab);
+        }
+
+        void TourFocusAudio() {
+            StartupScreenMainMenuState state;
+            state.ActiveTabIndex = 1;
+            SetState(state);
+            if (audioTab !is null)
+                Manager.FocusFirstIn(audioTab);
+        }
 
         void HotKey(string key) {
             if (IsEnabled and key == "Enter") {

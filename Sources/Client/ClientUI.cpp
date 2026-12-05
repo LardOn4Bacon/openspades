@@ -274,6 +274,28 @@ namespace spades {
 			c->SetObject(&*ui);
 			c.ExecuteChecked();
 		}
+		void ClientUI::EnterChatLog() {
+			SPADES_MARK_FUNCTION();
+			if (!ui)
+				return;
+			ScopedPrivilegeEscalation privilege;
+			static ScriptFunction func("ClientUI", "void EnterChatLog()");
+			ScriptContextHandle c = func.Prepare();
+			c->SetObject(&*ui);
+			c.ExecuteChecked();
+		}
+
+		void ClientUI::EnterControllerTest() {
+			SPADES_MARK_FUNCTION();
+			if (!ui)
+				return;
+			ScopedPrivilegeEscalation privilege;
+			static ScriptFunction func("ClientUI", "void EnterControllerTest()");
+			ScriptContextHandle c = func.Prepare();
+			c->SetObject(&*ui);
+			c.ExecuteChecked();
+		}
+
 		void ClientUI::EnterGlobalChatWindow() {
 			SPADES_MARK_FUNCTION();
 			if (!ui) {

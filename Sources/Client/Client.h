@@ -403,6 +403,8 @@ namespace spades {
 
 			std::string MapShotPath();
 			void TakeMapShot();
+			void PrepareHandheldTour();
+			void FinishHandheldTour();
 
 			void NetLog(const char *format, ...);
 

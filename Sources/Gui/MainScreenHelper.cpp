@@ -279,6 +279,40 @@ namespace spades {
 			return false;
 		}
 
+		void MainScreenHelper::InstallTourServers() {
+			SPADES_MARK_FUNCTION();
+			std::unique_ptr<MainScreenServerList> list(new MainScreenServerList());
+			struct Row {
+				const char *name;
+				const char *address;
+				const char *map;
+				const char *mode;
+				const char *country;
+				const char *protocol;
+				int ping;
+				int players;
+				int maxPlayers;
+				bool favorite;
+			};
+			const Row rows[] = {
+			  {"Harbor Squad", "192.0.2.10:32887", "harbor", "ctf", "US", "0.75", 28, 12, 16, true},
+			  {"Night Bridge", "192.0.2.11:32887", "bridge", "ctf", "DE", "0.75", 41, 8, 16, false},
+			  {"Pinpoint", "192.0.2.12:32887", "pinpoint", "ctf", "JP", "0.76", 90, 16, 16, false},
+			  {"Quarry", "192.0.2.13:32887", "quarry", "ctf", "GB", "0.75", 55, 3, 20, false},
+			  {"Island", "192.0.2.14:32887", "island", "ctf", "BR", "0.75", 120, 0, 16, false},
+			  {"Castle", "192.0.2.15:32887", "castle", "ctf", "FR", "0.76", 33, 6, 12, false},
+			  {"Bunker", "192.0.2.16:32887", "bunker", "ctf", "CA", "0.75", 18, 10, 16, false},
+			  {"Depot", "192.0.2.17:32887", "depot", "ctf", "AU", "0.75", 70, 4, 16, false},
+			};
+			for (const Row &row : rows) {
+				list->list.emplace_back(new MainScreenServerItem(row.name, row.address, row.map, row.mode,
+				                                                 row.country, row.protocol, row.ping,
+				                                                 row.players, row.maxPlayers, row.favorite),
+				                        false);
+			}
+			result = std::move(list);
+		}
+
 		void MainScreenHelper::StartQuery() {
 			if (query) {
 				// There already is an ongoing query
@@ -432,6 +466,21 @@ namespace spades {
 			maxPlayers = item->GetMaxNumPlayers();
 			this->favorite = favorite;
 		}
+
+		MainScreenServerItem::MainScreenServerItem(std::string name, std::string address,
+		                                         std::string mapName, std::string gameMode,
+		                                         std::string country, std::string protocol, int ping,
+		                                         int numPlayers, int maxPlayers, bool favorite)
+		    : name(std::move(name)),
+		      address(std::move(address)),
+		      mapName(std::move(mapName)),
+		      gameMode(std::move(gameMode)),
+		      country(std::move(country)),
+		      protocol(std::move(protocol)),
+		      ping(ping),
+		      numPlayers(numPlayers),
+		      maxPlayers(maxPlayers),
+		      favorite(favorite) {}
 
 		MainScreenServerItem::~MainScreenServerItem() { SPADES_MARK_FUNCTION(); }
 	} // namespace gui

@@ -79,6 +79,8 @@ namespace spades {
 			void RecordChatLog(const std::string &, Vector4 color);
 
 			void EnterClientMenu();
+			void EnterChatLog();
+			void EnterControllerTest();
 			void EnterGlobalChatWindow();
 			void EnterTeamChatWindow();
 			void EnterCommandWindow();

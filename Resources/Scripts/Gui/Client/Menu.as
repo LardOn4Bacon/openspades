@@ -90,7 +90,10 @@ namespace spades {
                 @button.Activated = spades::ui::EventHandler(this.OnControllerTest);
                 AddChild(button);
             }
+            PromptSpec = "A|Select;B|Back;DPAD|Move";
         }
+
+        void TourControllerTest() { OnControllerTest(null); }
 
         private void OnToggleStats(spades::ui::UIElement @) {
             ConfigItem stats("cg_stats", "0");

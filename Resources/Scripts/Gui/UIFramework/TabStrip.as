@@ -83,6 +83,29 @@ namespace spades {
                 OnChanged();
             }
 
+            bool Step(int dir) {
+                UIElement @[] @children = this.GetChildren();
+                int count = int(children.length);
+                if (count == 0)
+                    return false;
+                int current = 0;
+                for (int i = 0; i < count; i++) {
+                    SimpleTabStripItem @item = cast<SimpleTabStripItem>(children[i]);
+                    if (item !is null and item.linkedElement.Visible)
+                        current = i;
+                }
+                int next = current + dir;
+                if (next < 0)
+                    next = count - 1;
+                if (next >= count)
+                    next = 0;
+                SimpleTabStripItem @item = cast<SimpleTabStripItem>(children[next]);
+                if (item is null)
+                    return false;
+                OnItemActivated(item);
+                return true;
+            }
+
             void AddItem(string title, UIElement @linkedElement) {
                 SimpleTabStripItem item(this.Manager, linkedElement);
                 item.Caption = title;

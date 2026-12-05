@@ -74,6 +74,8 @@ namespace spades {
         spades::ui::Field @filterField;
 
         spades::ui::ListView @serverList;
+        spades::ui::Button @connectButton;
+        PreferenceView @tourPrefs;
         MainScreenServerListLoadingView @loadingView;
         MainScreenServerListErrorView @errorView;
         bool loading = false, loaded = false;
@@ -89,13 +91,16 @@ namespace spades {
 
             float contentsWidth = 750.f;
             float contentsLeft = (Manager.Renderer.ScreenWidth - contentsWidth) * 0.5f;
-            float footerPos = Manager.Renderer.ScreenHeight - 50.f;
+            float footerPos = Manager.Renderer.ScreenHeight - 50.f -
+                              spades::ConsoleBarHeight(Manager.Renderer.ScreenHeight);
+            PromptSpec = "A|Select;B|Quit;LB|Page;RB|Page;DPAD|Move";
             {
                 spades::ui::Button button(Manager);
                 button.Caption = _Tr("MainScreen", "Connect");
                 button.Bounds = AABB2(contentsLeft + contentsWidth - 150.f, 200.f, 150.f, 30.f);
                 @button.Activated = spades::ui::EventHandler(this.OnConnectPressed);
                 AddChild(button);
+                @connectButton = button;
             }
             {
                 @addressField = spades::ui::Field(Manager);
@@ -263,6 +268,15 @@ namespace spades {
         }
 
         void LoadServerList() {
+            if (spades::UiTourMode() == "menu") {
+                loading = false;
+                loaded = true;
+                errorView.Visible = false;
+                loadingView.Visible = false;
+                helper.InstallTourServers();
+                UpdateServerList();
+                return;
+            }
             if (loading) {
                 return;
             }
@@ -453,6 +467,37 @@ namespace spades {
         }
 
         private void OnConnectPressed(spades::ui::UIElement @sender) { Connect(); }
+
+        bool GamepadPage(int dir) {
+            if (serverList is null or not serverList.Visible)
+                return false;
+            return serverList.PageRows(dir);
+        }
+
+        void TourFocusConnect() {
+            if (connectButton !is null)
+                Manager.FocusElement(connectButton);
+        }
+
+        void TourFocusServerRow() {
+            if (serverList is null)
+                return;
+            Manager.FocusFirstIn(serverList);
+            Manager.FocusStepIn(serverList, 1, 1);
+        }
+
+        void TourOpenSetup() {
+            if (tourPrefs is null) {
+                @tourPrefs = PreferenceView(this, PreferenceViewOptions(), ui.fontManager);
+                tourPrefs.Run();
+            }
+            tourPrefs.TourSelectTab(0);
+        }
+
+        void TourSetupController() {
+            if (tourPrefs !is null)
+                tourPrefs.TourSelectTab(2);
+        }
 
         void HotKey(string key) {
             if (IsEnabled and key == "Enter") {

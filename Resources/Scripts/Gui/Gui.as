@@ -26,3 +26,4 @@
 #include "Preferences.as"
 #include "Client/ClientUI.as"
 #include "Console/ConsoleUI.as"
+#include "UiTour.as"

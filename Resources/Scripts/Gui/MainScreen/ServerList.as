@@ -42,7 +42,9 @@ namespace spades {
                 bgcolor = Vector4(0.3f, 0.3f, 1.f, 0.1f);
                 fgcolor = Vector4(220.f / 255.f, 220.f / 255.f, 0, 1);
             }
-            if (Pressed && Hover) {
+            if (spades::ConsoleChromeOn() and Hover) {
+                bgcolor = Vector4(1.f, 0.72f, 0.16f, Pressed ? 0.42f : 0.30f);
+            } else if (Pressed && Hover) {
                 bgcolor.w += 0.3;
             } else if (Hover) {
                 bgcolor.w += 0.15;

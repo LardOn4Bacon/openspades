@@ -53,6 +53,7 @@ namespace spades {
             private KeyRepeatManager keyRepeater;
             private KeyRepeatManager charRepeater;
             private UIElement @padFocus;
+            private bool PointerVisible;
 
             Renderer @Renderer {
                 get final { return renderer; }
@@ -73,6 +74,9 @@ namespace spades {
                 = Cursor(this, renderer.RegisterImage("Gfx/UI/Cursor.png"), Vector2(8.f, 8.f));
                 MouseCursorPosition =
                     Vector2(renderer.ScreenWidth * 0.5f, renderer.ScreenHeight * 0.5f);
+                // A controller session starts with no pointer. The first mouse
+                // move brings the cursor back.
+                PointerVisible = not spades::ConsoleChromeOn();
 
                 @keyRepeater.handler = KeyRepeatEventHandler(this.HandleKeyInner);
                 @charRepeater.handler = KeyRepeatEventHandler(this.HandleCharInner);
@@ -149,6 +153,7 @@ namespace spades {
                 );
                 */
                 // in current version, absolute mouse mode is supported.
+                PointerVisible = true;
                 MouseCursorPosition = Vector2(Clamp(x, 0.f, renderer.ScreenWidth),
                                               Clamp(y, 0.f, renderer.ScreenHeight));
 
@@ -180,7 +185,8 @@ namespace spades {
                     return;
                 }
                 if (key == "PadUp" or key == "PadDown" or key == "PadLeft" or key == "PadRight" or
-                    key == "PadAccept" or key == "PadBack") {
+                    key == "PadAccept" or key == "PadBack" or key == "PadPageUp" or
+                    key == "PadPageDown") {
                     if (down)
                         HandleGamepad(key);
                     return;
@@ -384,6 +390,9 @@ namespace spades {
             }
 
             private void SetPadFocus(UIElement @element) {
+                // A controller move hides the pointer even if a mouse event
+                // arrived earlier in the frame.
+                HidePointer();
                 if (padFocus !is null)
                     padFocus.OnGamepadFocus(false);
                 @padFocus = element;
@@ -391,9 +400,117 @@ namespace spades {
                     padFocus.OnGamepadFocus(true);
             }
 
+            private void HidePointer() {
+                PointerVisible = false;
+                if (mouseHoverElement !is null) {
+                    UIElement @old = mouseHoverElement;
+                    @mouseHoverElement = null;
+                    old.MouseLeave();
+                }
+                if (padFocus !is null)
+                    padFocus.OnGamepadFocus(true);
+            }
+
+            private void SortGamepadTargets(UIElement @[] @targets) {
+                for (uint i = 1; i < targets.length; i++) {
+                    UIElement @item = targets[i];
+                    float iy = item.ScreenPosition.y;
+                    float ix = item.ScreenPosition.x;
+                    int j = int(i) - 1;
+                    while (j >= 0) {
+                        float jy = targets[j].ScreenPosition.y;
+                        float jx = targets[j].ScreenPosition.x;
+                        if (jy < iy - 0.5f or(abs(jy - iy) <= 0.5f and jx <= ix))
+                            break;
+                        @targets[j + 1] = targets[j];
+                        j--;
+                    }
+                    @targets[j + 1] = item;
+                }
+            }
+
+            void FocusElement(UIElement @element) {
+                if (element !is null)
+                    SetPadFocus(element);
+            }
+
+            void FocusFirstIn(UIElement @scope) {
+                if (scope is null)
+                    return;
+                UIElement @[] targets;
+                CollectGamepadTargets(scope, targets);
+                if (targets.length == 0)
+                    return;
+                SortGamepadTargets(targets);
+                SetPadFocus(targets[0]);
+            }
+
+            bool FocusStepIn(UIElement @scope, int dir, int steps) {
+                if (scope is null)
+                    return false;
+                if (steps < 1)
+                    steps = 1;
+                UIElement @[] targets;
+                CollectGamepadTargets(scope, targets);
+                if (targets.length == 0)
+                    return false;
+                SortGamepadTargets(targets);
+                int index = -1;
+                for (uint i = 0; i < targets.length; i++) {
+                    if (targets[i] is padFocus) {
+                        index = int(i);
+                        break;
+                    }
+                }
+                int next;
+                if (index < 0) {
+                    next = dir < 0 ? int(targets.length) - 1 : 0;
+                } else {
+                    next = index + dir * steps;
+                    if (next < 0)
+                        next = 0;
+                    if (next >= int(targets.length))
+                        next = int(targets.length) - 1;
+                    if (next == index)
+                        return false;
+                }
+                SetPadFocus(targets[next]);
+                return true;
+            }
+
+            private bool TryGamepadPage(int dir) {
+                UIElement @e = padFocus;
+                while (e !is null) {
+                    if (e.GamepadPage(dir))
+                        return true;
+                    @e = e.Parent;
+                }
+                return false;
+            }
+
+            private string FindPrompt(UIElement @e) {
+                if (e is null or not e.Visible or not e.Enable)
+                    return "";
+                string spec = e.PromptSpec;
+                UIElementIterator iterator(e);
+                while (iterator.MoveNext()) {
+                    string child = FindPrompt(iterator.Current);
+                    if (child.length > 0)
+                        spec = child;
+                }
+                return spec;
+            }
+
             private void HandleGamepad(string key) {
+                HidePointer();
                 if (padFocus !is null and not(padFocus.IsVisible and padFocus.IsEnabled))
                     SetPadFocus(null);
+                if (key == "PadPageUp" or key == "PadPageDown") {
+                    int dir = key == "PadPageDown" ? 1 : -1;
+                    if (not TryGamepadPage(dir))
+                        HandleGamepad(dir > 0 ? "PadDown" : "PadUp");
+                    return;
+                }
                 if (key == "PadBack") {
                     // A focused field used to swallow the press, so B looked
                     // dead. Leave the field and back out of the screen.
@@ -495,18 +612,28 @@ namespace spades {
                 if (padFocus !is null and padFocus.IsVisible) {
                     Vector2 p = padFocus.ScreenPosition;
                     Vector2 s = padFocus.Size;
-                    Image @focusImg = renderer.RegisterImage("Gfx/White.tga");
-                    renderer.ColorNP = Vector4(1.f, 0.85f, 0.2f, 0.95f);
-                    renderer.DrawImage(focusImg, AABB2(p.x, p.y, s.x, 2.f));
-                    renderer.DrawImage(focusImg, AABB2(p.x, p.y + s.y - 2.f, s.x, 2.f));
-                    renderer.DrawImage(focusImg, AABB2(p.x, p.y, 2.f, s.y));
-                    renderer.DrawImage(focusImg, AABB2(p.x + s.x - 2.f, p.y, 2.f, s.y));
+                    if (spades::ConsoleChromeOn()) {
+                        spades::DrawConsoleFocus(p.x, p.y, s.x, s.y, renderer);
+                    } else {
+                        Image @focusImg = renderer.RegisterImage("Gfx/White.tga");
+                        renderer.ColorNP = Vector4(1.f, 0.85f, 0.2f, 0.95f);
+                        renderer.DrawImage(focusImg, AABB2(p.x, p.y, s.x, 2.f));
+                        renderer.DrawImage(focusImg, AABB2(p.x, p.y + s.y - 2.f, s.x, 2.f));
+                        renderer.DrawImage(focusImg, AABB2(p.x, p.y, 2.f, s.y));
+                        renderer.DrawImage(focusImg, AABB2(p.x + s.x - 2.f, p.y, 2.f, s.y));
+                    }
                 }
 
+                string prompt = FindPrompt(RootElement);
+                if (prompt.length > 0 and RootElement.Font !is null)
+                    spades::DrawPromptBar(renderer, RootElement.Font, prompt);
+
                 // render cursor
-                Cursor @c = GetCurrentCursor();
-                if (c !is null) {
-                    c.Render(MouseCursorPosition);
+                if (PointerVisible) {
+                    Cursor @c = GetCurrentCursor();
+                    if (c !is null) {
+                        c.Render(MouseCursorPosition);
+                    }
                 }
             }
 
@@ -662,6 +789,7 @@ namespace spades {
              * Controller focus stops on this element. Buttons, fields, sliders, and list rows set it.
              */
             bool GamepadFocusable = false;
+            string PromptSpec;
 
             /** A list or other scroller. D-pad at the edge moves its contents. */
             bool GamepadScrollable = false;
@@ -999,6 +1127,7 @@ namespace spades {
                 return false;
             }
             bool GamepadScroll(int delta) { return false; }
+            bool GamepadPage(int dir) { return false; }
             void OnGamepadFocus(bool focused) {}
 
             // True only after the user opens this control to type (click or

@@ -124,6 +124,7 @@ namespace spades {
     class AlertScreen : MessageBoxScreen {
         AlertScreen(spades::ui::UIElement @owner, string text, float height = 200.f) {
             super(owner, text, array<string> = {_Tr("MessageBox", "OK")}, height);
+            PromptSpec = "A|OK;B|Close";
         }
 
         void HotKey(string key) {
@@ -139,6 +140,7 @@ namespace spades {
         ConfirmScreen(spades::ui::UIElement @owner, string text, float height = 200.f) {
             super(owner, text,
                   array<string> = {_Tr("MessageBox", "OK"), _Tr("MessageBox", "Cancel")}, height);
+            PromptSpec = "A|OK;B|Cancel";
         }
 
         bool get_Result() { return ResultIndex == 0; }

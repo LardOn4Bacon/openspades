@@ -296,7 +296,7 @@ namespace spades {
 				return;
 			}
 
-			if (name == "Escape") {
+			if (name == "Escape" || (name == "PadBack" && IsLimboViewActive())) {
 				if (down) {
 					if (inGameLimbo) {
 						inGameLimbo = false;

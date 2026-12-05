@@ -1,6 +1,6 @@
 # Controller defaults
 
-Menu navigation is fixed so a bad bind cannot trap you in Setup: D-pad or left stick moves, A confirms, B or Start goes back. In-game buttons are config values. Change them in Setup, Controller, or in `SPConfig.cfg` while the game is closed. On a row, press A, then the control you want. Start cancels that prompt. Press-to-bind stores one control. A comma-separated list such as `RightStick,Paddle1` is kept until you rebind that row; edit the config file to put a control on more than one action.
+Menu navigation is fixed so a bad bind cannot trap you in Setup: D-pad or left stick moves, the triggers also move up and down, LB/RB page a list or switch tabs, A confirms, and B goes back (Start still backs out of a menu too). In-game buttons are config values. Change them in Setup, Controller, or in `SPConfig.cfg` while the game is closed. On a row, press A, then the control you want. Start cancels that prompt. Press-to-bind stores one control. A comma-separated list such as `RightStick,Paddle1` is kept until you rebind that row; edit the config file to put a control on more than one action.
 
 Sticks are analog. L3 and R3 in the table are stick clicks. `cg_gamepadSensitivity` (default 1.2), `cg_gamepadDeadzone` (default 0.18), `cg_gamepadAimExponent` (default 1.7), and `cg_gamepadSwapSticks` (default 0) tune look. Aim-down-sights defaults to hold (`cg_holdAimDownSight` 1), which matches a trigger.
 
@@ -39,4 +39,4 @@ Pause, Show FPS. Or press F10 (`cg_keyToggleStats`). Or bind Show FPS on the Con
 
 ## Limbo
 
-D-pad up opens team and weapon select. On that screen the D-pad moves and A confirms. B or Start leaves it.
+D-pad up opens team and weapon select. On that screen the D-pad moves, LB/RB change column, and A confirms. B or Start leaves it.

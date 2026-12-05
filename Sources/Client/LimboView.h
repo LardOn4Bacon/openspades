@@ -77,6 +77,7 @@ namespace spades {
 			int GetSelectedTeam() { return selectedTeam; }
 			WeaponType GetSelectedWeapon() { return selectedWeapon; }
 			void SetSelectedTeam(int team) { selectedTeam = team; }
+			void SetFocusIndex(int index);
 			void SetSelectedWeapon(WeaponType type) { selectedWeapon = type; }
 
 			void Draw();

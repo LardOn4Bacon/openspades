@@ -53,6 +53,9 @@ namespace spades {
 
 		public:
 			MainScreenServerItem(ServerItem *, bool favorite);
+			MainScreenServerItem(std::string name, std::string address, std::string mapName,
+			                     std::string gameMode, std::string country, std::string protocol,
+			                     int ping, int numPlayers, int maxPlayers, bool favorite);
 
 			std::string GetName() const { return name; }
 			std::string GetAddress() const { return address; }
@@ -98,6 +101,7 @@ namespace spades {
 
 			bool PollServerListState();
 			void StartQuery();
+			void InstallTourServers();
 			CScriptArray *GetServerList(std::string sortKey, bool descending);
 			std::string GetServerListQueryMessage();
 
