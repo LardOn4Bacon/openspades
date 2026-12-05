@@ -1,0 +1,42 @@
+name: aarch64
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  fedora-44-aarch64:
+    name: Build (Fedora 44 aarch64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build in a Fedora 44 container
+        run: |
+          mkdir -p dist
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/src:ro \
+            -v "$GITHUB_WORKSPACE/dist":/out \
+            fedora:44 \
+            bash /src/ci/fedora-aarch64-build.sh
+
+      - name: Refuse non-free pak files
+        run: |
+          set -eu
+          archive=$(echo dist/openspades-fedora44-aarch64.tar.gz)
+          test -f "$archive"
+          if tar -tzf "$archive" | grep -E '(^|/)(pak000-Nonfree|font-unifont)\.pak$'; then
+            echo "Refusing to upload pak000-Nonfree.pak or font-unifont.pak"
+            exit 1
+          fi
+          echo "Artifact has no non-free paks."
+          tar -tzf "$archive" | head -80
+
+      - name: Upload Fedora 44 aarch64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: openspades-fedora44-aarch64
+          path: dist/openspades-fedora44-aarch64.tar.gz
+          if-no-files-found: error

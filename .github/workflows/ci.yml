@@ -6,16 +6,19 @@ on:
 jobs:
   build-windows:
     name: Build (Windows)
-    runs-on: windows-2019
+    # windows-2019 (upstream) is retired. windows-2022 runs, then the pinned
+    # 2022 vcpkg fails downloading a mingw package that now 404s. Not changed
+    # further; see the PR description.
+    runs-on: windows-2022
     steps:
       - name: Checkout
-        uses: actions/checkout@v1
+        uses: actions/checkout@v4
         with:
           submodules: true
           path: openspades
 
       - name: Cache vcpkg and dependencies
-        uses: actions/cache@v2
+        uses: actions/cache@v4
         with:
           path: |
             vcpkg/installed
@@ -23,9 +26,11 @@ jobs:
           key: ${{ runner.os }}-${{ hashFiles('vcpkg_x86-windows.txt', '.gitmodules') }}
 
       - name: Bootstrap vcpkg
+        working-directory: openspades
         run: vcpkg/bootstrap-vcpkg.bat
 
       - name: Build dependencies
+        working-directory: openspades
         run: vcpkg/vcpkg install @vcpkg_x86-windows.txt
 
       - name: Build application
@@ -38,16 +43,20 @@ jobs:
 
   build-macos:
     name: Build (macOS)
-    runs-on: macos-12
+    # macos-12 (upstream) and macos-14 are both retired. GitHub cancels
+    # macos-14 immediately: "The configuration 'macos-14-arm64-us-default'
+    # is not supported". Supported labels are macos-15 / macos-26. Left as-is
+    # on purpose; see the PR description. The vcpkg pin is from 2022 either way.
+    runs-on: macos-14
     steps:
       - name: Checkout
-        uses: actions/checkout@v1
+        uses: actions/checkout@v4
         with:
           submodules: true
           path: openspades
 
       - name: Cache vcpkg and dependencies
-        uses: actions/cache@v2
+        uses: actions/cache@v4
         with:
           path: |
             vcpkg/installed
@@ -55,9 +64,11 @@ jobs:
           key: ${{ runner.os }}-${{ hashFiles('vcpkg_x86_64-darwin.txt', '.gitmodules') }}
 
       - name: Bootstrap vcpkg
+        working-directory: openspades
         run: vcpkg/bootstrap-vcpkg.sh
 
       - name: Build dependencies
+        working-directory: openspades
         run: vcpkg/vcpkg install @vcpkg_x86_64-darwin.txt
 
       - name: Build application
@@ -73,7 +84,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Install Nix
         uses: cachix/install-nix-action@v17
