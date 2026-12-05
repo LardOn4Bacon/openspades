@@ -188,6 +188,13 @@ target_include_directories(openspades-gyro-aim PRIVATE ${CMAKE_SOURCE_DIR}/Sourc
 set_target_properties(openspades-gyro-aim PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+# Layout preset values and the default button map. No SDL linkage.
+add_executable(openspades-control-layout
+	${CMAKE_SOURCE_DIR}/Tests/ControlLayoutTest.cpp)
+target_include_directories(openspades-control-layout PRIVATE ${CMAKE_SOURCE_DIR}/Sources)
+set_target_properties(openspades-control-layout PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
 # Flick angle, flick time, and the turn that follows. No SDL linkage.
 add_executable(openspades-flick-stick
 	${CMAKE_SOURCE_DIR}/Tests/FlickStickTest.cpp)

@@ -278,6 +278,8 @@ grep -F 'Gyro sensor:' ~/.local/share/openspades/Resources/SystemMessages.log
 
 `cg_flickStick` `1` takes the right stick off the shaped look curve. Tilting it past `cg_flickThreshold` (default `0.9`) turns by the stick's angle from forward, spread over `cg_flickTime` seconds (default `0.1`) with the ease-out from Jibb Smart's flick-stick article. Rotating the stick after that adds the change in angle on that frame. Gyro still supplies pitch and the small yaw. `0` leaves the stick on the old look curve.
 
+The controller tab's Layout row is `cg_controlLayout`. `0` restores the CoD-style binds (spade on Paddle 1, grenade on Paddle 2) and turns gyro and flick stick off. `1` turns flick stick on and sets gyro to always, in player space. `2` leaves the stick look in place and sets gyro to the aim-down-sights mode, also in player space. The row is the same focusable buttons as the other setup choices. It does not add a keyboard or mouse string.
+
 ## Framerate log
 
 `cg_stats` draws the current fps on the HUD. `r_debugTiming` and `r_debugTimingOutputLog` time individual GPU passes. Neither keeps an average, a 1% low, or frame-time percentiles, and neither writes a line you can copy without a keyboard. `cg_fpsLog` does. `0` is off. A positive value is the seconds between log lines.

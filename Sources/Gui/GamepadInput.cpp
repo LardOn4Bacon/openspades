@@ -27,6 +27,7 @@
 #include <cstring>
 #include <sstream>
 
+#include "ControlLayout.h"
 #include "View.h"
 #include <Core/Debug.h>
 #include <Core/Settings.h>
@@ -73,6 +74,7 @@ DEFINE_SPADES_SETTING(cg_padGyro, "");
 DEFINE_SPADES_SETTING(cg_flickStick, "0");
 DEFINE_SPADES_SETTING(cg_flickTime, "0.1");
 DEFINE_SPADES_SETTING(cg_flickThreshold, "0.9");
+DEFINE_SPADES_SETTING(cg_controlLayout, "0");
 
 SPADES_SETTING(cg_keyAttack);
 SPADES_SETTING(cg_keyAltAttack);
@@ -117,6 +119,24 @@ namespace spades {
 			void SetCaptureFlag(bool capture) { SetPadBindCapture(capture); }
 			std::string GetDebugText() { return PadDebugText(); }
 
+			void ApplyControlLayout(int id) {
+				ControlLayout layout = LayoutForPreset(id);
+				cg_controlLayout = layout.id;
+				cg_gyroMode = layout.gyroMode;
+				cg_gyroSpace = layout.gyroSpace;
+				cg_flickStick = layout.flickStick;
+				cg_gyroSensitivity = layout.gyroSensitivity;
+				cg_flickTime = layout.flickTime;
+				if (!layout.restoreBinds)
+					return;
+				int count = 0;
+				const LayoutBind *binds = DefaultControlBinds(count);
+				for (int i = 0; i < count; ++i) {
+					Settings::ItemHandle item(binds[i].name, nullptr);
+					item = std::string(binds[i].value);
+				}
+			}
+
 			class PadScriptRegistrar : public ScriptObjectRegistrar {
 			public:
 				PadScriptRegistrar() : ScriptObjectRegistrar("Gamepad") {}
@@ -129,6 +149,8 @@ namespace spades {
 					                            asFUNCTION(SetCaptureFlag), asCALL_CDECL);
 					eng->RegisterGlobalFunction("string GetPadDebugText()", asFUNCTION(GetDebugText),
 					                            asCALL_CDECL);
+					eng->RegisterGlobalFunction("void ApplyControlLayout(int)",
+					                            asFUNCTION(ApplyControlLayout), asCALL_CDECL);
 					eng->SetDefaultNamespace("");
 				}
 			};
