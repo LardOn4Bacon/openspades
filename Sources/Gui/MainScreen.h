@@ -62,6 +62,7 @@ namespace spades {
 			client::IAudioDevice *GetAudioDevice() { return &*audioDevice; }
 
 			void MouseEvent(float x, float y) override;
+			void LookRadians(float yaw, float pitch, bool respectZoom) override;
 			void KeyEvent(const std::string &, bool down) override;
 			void TextInputEvent(const std::string &) override;
 			void TextEditingEvent(const std::string &, int start, int len) override;

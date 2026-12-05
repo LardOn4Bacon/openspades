@@ -203,6 +203,38 @@ namespace spades {
 			}
 		}
 
+		void Client::LookRadians(float yaw, float pitch, bool respectZoom) {
+			SPADES_MARK_FUNCTION();
+
+			if (IsLimboViewActive())
+				return;
+
+			if (GetCameraMode() != ClientCameraMode::FirstPersonLocal) {
+				MouseEvent(yaw / 0.003f, pitch / 0.003f);
+				return;
+			}
+
+			SPAssert(world);
+			SPAssert(world->GetLocalPlayer());
+			Player &p = world->GetLocalPlayer().value();
+			if (!p.IsAlive())
+				return;
+			if (respectZoom) {
+				float zoom = GetAimDownZoomScale();
+				if (zoom > 0.f) {
+					yaw /= zoom;
+					pitch /= zoom;
+				}
+				float aimDownState = GetAimDownState();
+				if (aimDownState > 0.f) {
+					float scale = powf((float)cg_zoomedMouseSensScale, aimDownState);
+					yaw *= scale;
+					pitch *= scale;
+				}
+			}
+			p.Turn(yaw, pitch);
+		}
+
 		void Client::WheelEvent(float x, float y) {
 			SPADES_MARK_FUNCTION();
 

@@ -37,6 +37,12 @@ namespace spades {
 			View() {}
 
 			virtual void MouseEvent(float x, float y) {}
+			// Yaw and pitch in radians. respectZoom divides by the sight zoom when the view has one.
+			virtual void LookRadians(float yaw, float pitch, bool respectZoom) {
+				(void)yaw;
+				(void)pitch;
+				(void)respectZoom;
+			}
 			virtual void KeyEvent(const std::string &, bool down) {}
 			virtual void TextInputEvent(const std::string &) {}
 			virtual void TextEditingEvent(const std::string &, int start, int len) {}

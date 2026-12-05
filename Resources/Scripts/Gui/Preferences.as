@@ -1091,6 +1091,27 @@ namespace spades {
             layouter.AddSliderField(_Tr("Preferences", "Look curve"), "cg_gamepadAimExponent", 1.0,
                                     3.0, 0.1, ConfigNumberFormatter(1, ""));
             layouter.AddToggleField(_Tr("Preferences", "Swap sticks"), "cg_gamepadSwapSticks");
+            layouter.AddHeading(_Tr("Preferences", "Gyro"));
+            layouter.AddChoiceField(_Tr("Preferences", "Gyro"), "cg_gyroMode",
+                                    array<string> = {_Tr("Preferences", "Off"),
+                                                     _Tr("Preferences", "Always"),
+                                                     _Tr("Preferences", "Aim"),
+                                                     _Tr("Preferences", "Toggle"),
+                                                     _Tr("Preferences", "Hold")},
+                                    array<int> = {0, 1, 2, 3, 4});
+            layouter.AddSliderField(_Tr("Preferences", "Gyro sensitivity"), "cg_gyroSensitivity",
+                                    0.2, 4.0, 0.1, ConfigNumberFormatter(1, "x"));
+            layouter.AddSliderField(_Tr("Preferences", "Gyro deadzone"), "cg_gyroDeadzone", 0.0,
+                                    0.2, 0.01, ConfigNumberFormatter(2, ""));
+            layouter.AddSliderField(_Tr("Preferences", "Gyro smoothing"), "cg_gyroSmooth", 0.0, 0.9,
+                                    0.05, ConfigNumberFormatter(2, ""));
+            layouter.AddToggleField(_Tr("Preferences", "Invert yaw"), "cg_gyroInvertYaw");
+            layouter.AddToggleField(_Tr("Preferences", "Invert pitch"), "cg_gyroInvertPitch");
+            layouter.AddChoiceField(_Tr("Preferences", "Gyro space"), "cg_gyroSpace",
+                                    array<string> = {_Tr("Preferences", "Local"),
+                                                     _Tr("Preferences", "Player")},
+                                    array<int> = {0, 1});
+            layouter.AddPadControl(_Tr("Preferences", "Gyro button"), "cg_padGyro");
             layouter.AddHeading(_Tr("Preferences", "Buttons"));
             layouter.AddPadControl(_Tr("Preferences", "Fire"), "cg_padAttack");
             layouter.AddPadControl(_Tr("Preferences", "Aim down sights"), "cg_padAltAttack");

@@ -117,6 +117,12 @@ if [ ! -x build/bin/openspades-gamepad-choice ]; then
 fi
 echo "Running gamepad choice test"
 ./build/bin/openspades-gamepad-choice
+if [ ! -x build/bin/openspades-gyro-aim ]; then
+	echo "openspades-gyro-aim was not built" >&2
+	exit 1
+fi
+echo "Running gyro aim test"
+./build/bin/openspades-gyro-aim
 if [ ! -x build/bin/openspades-fps-stats ]; then
 	echo "openspades-fps-stats was not built" >&2
 	exit 1

@@ -181,6 +181,13 @@ target_include_directories(openspades-gamepad-choice PRIVATE ${CMAKE_SOURCE_DIR}
 set_target_properties(openspades-gamepad-choice PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+# Gyro scaling, deadzone, and a sensor payload with no device. No SDL linkage.
+add_executable(openspades-gyro-aim
+	${CMAKE_SOURCE_DIR}/Tests/GyroAimTest.cpp)
+target_include_directories(openspades-gyro-aim PRIVATE ${CMAKE_SOURCE_DIR}/Sources)
+set_target_properties(openspades-gyro-aim PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
 # Frame-time average, 1% low, and percentiles. No engine linkage.
 add_executable(openspades-fps-stats
 	${CMAKE_SOURCE_DIR}/Tests/FpsStatsTest.cpp)

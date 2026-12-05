@@ -60,6 +60,15 @@ DEFINE_SPADES_SETTING(cg_gamepadSensitivity, "1.2");
 DEFINE_SPADES_SETTING(cg_gamepadDeadzone, "0.18");
 DEFINE_SPADES_SETTING(cg_gamepadAimExponent, "1.7");
 DEFINE_SPADES_SETTING(cg_gamepadSwapSticks, "0");
+// 0 off, 1 always, 2 while aiming, 3 toggle, 4 ratchet (held). Empty button until a layout binds one.
+DEFINE_SPADES_SETTING(cg_gyroMode, "0");
+DEFINE_SPADES_SETTING(cg_gyroSensitivity, "1");
+DEFINE_SPADES_SETTING(cg_gyroDeadzone, "0.02");
+DEFINE_SPADES_SETTING(cg_gyroSmooth, "0.25");
+DEFINE_SPADES_SETTING(cg_gyroInvertYaw, "0");
+DEFINE_SPADES_SETTING(cg_gyroInvertPitch, "0");
+DEFINE_SPADES_SETTING(cg_gyroSpace, "0");
+DEFINE_SPADES_SETTING(cg_padGyro, "");
 
 SPADES_SETTING(cg_keyAttack);
 SPADES_SETTING(cg_keyAltAttack);
@@ -231,8 +240,30 @@ namespace spades {
 			}
 			pads.push_back(pad);
 			g_openGamepads++;
+			sensor = GyroSample{};
+			gyroFilter = GyroFilter{};
+			sensorMs = 0;
+			gyroToggle = false;
+			adsHeld = false;
+			ratchetHeld = false;
+			EnableSensors(pad);
 			debugText = std::string("Controller: ") + SDL_GameControllerName(pad);
 			g_padDebugText = debugText;
+		}
+
+		void GamepadInput::EnableSensors(SDL_GameController *pad) {
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+			bool gyro = SDL_GameControllerHasSensor(pad, SDL_SENSOR_GYRO) == SDL_TRUE;
+			bool accel = SDL_GameControllerHasSensor(pad, SDL_SENSOR_ACCEL) == SDL_TRUE;
+			if (gyro)
+				SDL_GameControllerSetSensorEnabled(pad, SDL_SENSOR_GYRO, SDL_TRUE);
+			if (accel)
+				SDL_GameControllerSetSensorEnabled(pad, SDL_SENSOR_ACCEL, SDL_TRUE);
+			SPLog("Controller sensors: gyro %s, accel %s", gyro ? "yes" : "no", accel ? "yes" : "no");
+#else
+			(void)pad;
+			SPLog("Controller sensors: gyro no, accel no");
+#endif
 		}
 
 		void GamepadInput::CloseJoystick(Sint32 instanceId) {
@@ -312,6 +343,20 @@ namespace spades {
 			leftTrigger = false;
 			rightTrigger = false;
 			moveNegX = movePosX = moveNegY = movePosY = false;
+			adsHeld = false;
+			ratchetHeld = false;
+		}
+
+		void GamepadInput::NoteGyroButton(const std::string &token, bool down) {
+			if (SpecHasToken((std::string)cg_padAltAttack, token))
+				adsHeld = down;
+			if (!SpecHasToken((std::string)cg_padGyro, token))
+				return;
+			int mode = (int)cg_gyroMode;
+			if (mode == static_cast<int>(GyroMode::Ratchet))
+				ratchetHeld = down;
+			if (mode == static_cast<int>(GyroMode::Toggle) && down)
+				gyroToggle = !gyroToggle;
 		}
 
 		void GamepadInput::DispatchToken(View &view, const std::string &token, bool down) {
@@ -343,6 +388,7 @@ namespace spades {
 			if (SpecHasToken((std::string)cg_padMenu, token) && down)
 				view.KeyEvent("Escape", true);
 			fire(cg_padMisc1, cg_keyToggleStats);
+			NoteGyroButton(token, down);
 		}
 
 		void GamepadInput::SendNav(View &view, int x, int y) {
@@ -445,6 +491,30 @@ namespace spades {
 					sens = 1.f;
 				if (aimX != 0.f || aimY != 0.f)
 					view.MouseEvent(aimX * 900.f * sens * dt, aimY * 900.f * sens * dt);
+				float lookDt = dt;
+				if (lookDt > 0.05f)
+					lookDt = 0.05f;
+				GyroSample sample = sensor;
+				if (sensorMs == 0 || SDL_GetTicks() - sensorMs > 150)
+					sample.hasGyro = false;
+				GyroConfig gyro;
+				int mode = (int)cg_gyroMode;
+				if (mode < 0 || mode > static_cast<int>(GyroMode::Ratchet))
+					mode = 0;
+				gyro.mode = static_cast<GyroMode>(mode);
+				gyro.space = (int)cg_gyroSpace != 0 ? GyroSpace::Player : GyroSpace::Local;
+				gyro.sensitivity = (float)cg_gyroSensitivity;
+				gyro.deadzone = (float)cg_gyroDeadzone;
+				gyro.smooth = (float)cg_gyroSmooth;
+				gyro.invertYaw = (int)cg_gyroInvertYaw != 0;
+				gyro.invertPitch = (int)cg_gyroInvertPitch != 0;
+				gyro.adsHeld = adsHeld;
+				gyro.ratchetHeld = ratchetHeld;
+				gyro.toggledOn = gyroToggle;
+				// Sensitivity 1 keeps the view's yaw rate equal to the sensor's, in radians.
+				AimPixels look = GyroAimStep(sample, gyro, gyroFilter, lookDt, 1.f);
+				if (look.x != 0.f || look.y != 0.f)
+					view.LookRadians(look.x, look.y, true);
 			}
 
 			auto digital = [&](float axis, const std::string &negKey, const std::string &posKey,
@@ -501,6 +571,29 @@ namespace spades {
 				CloseJoystick(event.jdevice.which);
 				return;
 			}
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+			if (event.type == SDL_CONTROLLERSENSORUPDATE) {
+				SDL_GameController *pad = Active();
+				SDL_Joystick *joy = pad ? SDL_GameControllerGetJoystick(pad) : nullptr;
+				if (!joy || SDL_JoystickInstanceID(joy) != event.csensor.which)
+					return;
+				float *dest = nullptr;
+				if (event.csensor.sensor == SDL_SENSOR_GYRO) {
+					dest = sensor.gyro;
+					sensor.hasGyro = true;
+				} else if (event.csensor.sensor == SDL_SENSOR_ACCEL) {
+					dest = sensor.accel;
+					sensor.hasAccel = true;
+				}
+				if (!dest)
+					return;
+				dest[0] = event.csensor.data[0];
+				dest[1] = event.csensor.data[1];
+				dest[2] = event.csensor.data[2];
+				sensorMs = SDL_GetTicks();
+				return;
+			}
+#endif
 			if (event.type == SDL_JOYAXISMOTION || event.type == SDL_JOYHATMOTION) {
 				const char *name = nullptr;
 				SDL_JoystickID instance = event.type == SDL_JOYAXISMOTION ? event.jaxis.which
