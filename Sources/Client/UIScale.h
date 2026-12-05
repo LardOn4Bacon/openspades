@@ -20,6 +20,8 @@
 
 #pragma once
 
+#include <string>
+
 namespace spades {
 	namespace client {
 		// cg_uiScale. 1 is the original desktop layout. The default is tuned
@@ -34,5 +36,19 @@ namespace spades {
 		void NoteRealMouseMove();
 		bool RealMouseMoved();
 		void NoteUIPointer(bool drawn);
+
+		// A gamepad is the active input when one is open, and also during the
+		// screenshot tour, which has no hardware pad. OPENSPADES_UI_KEY_HINTS=1
+		// keeps the keyboard strings for the before frames.
+		bool GamepadUiActive();
+		bool KeyboardHintsHidden();
+		void NoteGamepadUi();
+		// True when `text` should be drawn. Logs "UI keyboard hint:" once per
+		// string when that draw happens while a gamepad is active.
+		bool PaintKeyboardHint(const std::string &text);
+		// Short controller mark for a cg_key* row, or empty when that action
+		// has no pad bind. Movement rows return "Left stick".
+		std::string PadMarkForKeySetting(const std::string &keySetting);
+		std::string PadMarkSetting(const std::string &padSetting);
 	}
 }

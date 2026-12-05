@@ -69,5 +69,6 @@ namespace spades {
 		void SetPadBindCapture(bool capture);
 		bool PadBindCapture();
 		std::string PadDebugText();
+		bool AnyGamepadOpen();
 	}
 }

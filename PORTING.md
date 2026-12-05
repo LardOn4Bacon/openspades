@@ -204,16 +204,16 @@ The console layout for this handheld:
 - LB and RB page the server list, switch Setup tabs, switch the startup tabs, and move between limbo columns. D-pad and the left stick still move one control at a time. The triggers still move up and down, so a shoulder is not the only vertical control.
 - The pointer stays hidden until the mouse actually moves. The limbo cursor is not drawn when this chrome is on. The old 2px box is not drawn under the new frame.
 
-`cg_uiScale` (default 2) is the one scale for the GUI font, list rows, buttons, the server browser, limbo, and the pause menu. 1 is the original desktop size. 2 is for a 7-inch 1920x1080 panel: the 16px font becomes 32px and the 750px server list still fits the frame. The screenshot tour writes `cg_uiScale: 1` for the before frames and leaves the default for the after frames. `OPENSPADES_UI_BEFORE=1` still draws the previous focus box and skips the footer. `OPENSPADES_UI_TOUR` is `startup`, `menu`, or `world`. `OPENSPADES_UI_SHOTS` is the directory for the 1920x1080 PNGs. The Fedora aarch64 UI check runs that tour under Xvfb and llvmpipe and uploads `ui-screenshots-1920x1080`.
+`cg_uiScale` (default 2) is the one scale for the GUI font, list rows, buttons, the server browser, limbo, and the pause menu. 1 is the original desktop size. 2 is for a 7-inch 1920x1080 panel: the 16px font becomes 32px and the 750px server list still fits the frame. The 1920x1080 screenshot tour keeps that scale for both passes. `OPENSPADES_UI_KEY_HINTS=1` on the before pass leaves the keyboard and mouse strings in place. The after pass does not set it, so those strings are replaced with the controller token from `packaging/CONTROLS.md` or left blank when the action has no pad bind. A gamepad counts as the active input when SDL has one open, and also while `OPENSPADES_UI_TOUR` is set. Drawing a keyboard or mouse hint in that mode logs `UI keyboard hint:`. The tour fails if that line appears on the after pass. `OPENSPADES_UI_BEFORE=1` still draws the previous focus box and skips the footer. `OPENSPADES_UI_TOUR` is `startup`, `menu`, or `world`. `OPENSPADES_UI_SHOTS` is the directory for the 1920x1080 PNGs. The Fedora aarch64 UI check runs that tour under Xvfb and llvmpipe and uploads `ui-screenshots-1920x1080`.
 
 Still to do, in this order:
 
 1. Scale the GUI font, list rows, buttons, and the pause menu for a 7-inch 1080p panel. 16px type and 24px rows are the next readability problem.
 2. Replace the main-menu footer (Quit, Credits, Setup, protocol and text filters) with a console home: large actions, and server filters that cycle without a text field.
-3. Rebuild limbo as large team and weapon choices. Drop the 1/2/3 keyboard numbers. One column on a 7-inch screen, not three small strips and a mouse cursor.
+3. Rebuild limbo as large team and weapon choices. The 1/2/3 keyboard numbers are hidden while a gamepad is the active input. One column on a 7-inch screen, not three small strips and a mouse cursor.
 4. Make the scoreboard readable at the same distance, and decide whether View is hold or toggle on a handheld.
 5. Enlarge Setup and the startup tabs. Add a controller text keyboard so binding and filtering do not depend on the Plasma keyboard.
-6. Draw the same button marks on the in-game HUD (jump, crouch, reload, scoreboard) using the binds in `packaging/CONTROLS.md`.
+6. The in-game help lines use the controller tokens from `packaging/CONTROLS.md` while a gamepad is active (reload, spectate). The footer glyphs are not drawn on those lines.
 7. Let chat be typed from the controller.
 8. Remember which control was focused when a screen closes, and return there.
 
