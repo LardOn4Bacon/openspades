@@ -18,6 +18,8 @@
 
  */
 
+#include <cstdio>
+
 #include <Imports/OpenGL.h>
 #include <Imports/SDL.h>
 
@@ -122,6 +124,20 @@ namespace spades {
 			SPLog("starting SDLGLDevice");
 
 			SDL_GetWindowSize(window, &w, &h);
+			int drawableW = w;
+			int drawableH = h;
+			// SDL_GL_GetDrawableSize returns void. HiDPI and a Wayland scale
+			// factor make the drawable larger than the window. A viewport
+			// based on the window size draws the menu into the bottom-left
+			// of the buffer.
+			SDL_GL_GetDrawableSize(window, &drawableW, &drawableH);
+			if (drawableW > 0 && drawableH > 0) {
+				SPLog("Window size %d x %d, drawable size %d x %d", w, h, drawableW, drawableH);
+				w = drawableW;
+				h = drawableH;
+			} else {
+				SPLog("Window size %d x %d", w, h);
+			}
 			context = SDL_GL_CreateContext(s);
 			if (!context) {
 				const char *err = SDL_GetError();
@@ -132,12 +148,51 @@ namespace spades {
 			SDL_GL_MakeCurrent(window, context);
 
 #ifndef __APPLE__
+			// Fedora 44's GLEW is 2.2.0. glewContextInit() exists only as a
+			// static function in that release, so it cannot be called. glewInit
+			// still runs it first, then glxewInit, which returns
+			// GLEW_ERROR_NO_GLX_DISPLAY (4) under Wayland/EGL. The string table
+			// prints that code as "Unknown error". The GL entry points are
+			// already loaded. X11 still returns GLEW_OK.
+#ifndef GLEW_ERROR_NO_GLX_DISPLAY
+#define GLEW_ERROR_NO_GLX_DISPLAY 4
+#endif
+			glewExperimental = GL_TRUE;
 			GLenum err = glewInit();
-			if (GLEW_OK != err) {
-				SPRaise("GLEW error: %s", glewGetErrorString(err));
+			const char *glewText = reinterpret_cast<const char *>(glewGetErrorString(err));
+			SPLog("GLEW init returned code %u (%s)", static_cast<unsigned>(err),
+			      glewText != nullptr ? glewText : "");
+			std::fprintf(stderr, "GLEW init returned code %u (%s)\n", static_cast<unsigned>(err),
+			             glewText != nullptr ? glewText : "");
+			std::fflush(stderr);
+			if (err == GLEW_ERROR_NO_GLX_DISPLAY) {
+				SPLog("No GLX display. Continuing with the current OpenGL context.");
+				err = GLEW_OK;
 			}
+			if (GLEW_OK != err) {
+				SPRaise("GLEW error %u: %s", static_cast<unsigned>(err),
+				        glewText != nullptr ? glewText : "");
+			}
+			auto requireEntry = [](const void *fn, const char *name) {
+				if (fn == nullptr)
+					SPRaise("OpenGL entry point %s is null after GLEW init", name);
+			};
+			requireEntry(reinterpret_cast<const void *>(glGetString), "glGetString");
+			requireEntry(reinterpret_cast<const void *>(glGetIntegerv), "glGetIntegerv");
+			requireEntry(reinterpret_cast<const void *>(glGenTextures), "glGenTextures");
+			requireEntry(reinterpret_cast<const void *>(glCreateShader), "glCreateShader");
+			requireEntry(reinterpret_cast<const void *>(glCreateProgram), "glCreateProgram");
+			requireEntry(reinterpret_cast<const void *>(glGenBuffers), "glGenBuffers");
+			requireEntry(reinterpret_cast<const void *>(glGenFramebuffers), "glGenFramebuffers");
 #endif
 			SPLog("GLEW initialized");
+			int alphaBits = -1;
+			SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alphaBits);
+			SPLog("GL alpha size %d", alphaBits);
+			std::fprintf(stderr, "GL alpha size %d\n", alphaBits);
+			std::fflush(stderr);
+			glClearColor(0.f, 0.f, 0.f, 1.f);
+			glClear(GL_COLOR_BUFFER_BIT);
 
 			SPLog("--- OpenGL Renderer Info ---");
 			const char *ret;
@@ -236,7 +291,16 @@ namespace spades {
 		}
 
 		void SDLGLDevice::Swap() {
-			// glFinish();
+			// Wayland and Gamescope composite the buffer's alpha. The menu
+			// does not write a solid alpha, so the window is invisible.
+			// Force the presented buffer's alpha to 1 without touching color.
+			if (glBindFramebuffer && glColorMask && glClearColor && glClear) {
+				glBindFramebuffer(GL_FRAMEBUFFER, 0);
+				glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+				glClearColor(0.f, 0.f, 0.f, 1.f);
+				glClear(GL_COLOR_BUFFER_BIT);
+				glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+			}
 			CheckErrorAlways();
 			SDL_GL_SwapWindow(window);
 #if 0

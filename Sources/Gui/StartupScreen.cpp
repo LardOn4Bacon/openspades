@@ -32,6 +32,9 @@
 #include <ScriptBindings/Config.h>
 #include <ScriptBindings/ScriptFunction.h>
 
+SPADES_SETTING(r_videoWidth);
+SPADES_SETTING(r_videoHeight);
+
 namespace spades {
 	namespace gui {
 		StartupScreen::StartupScreen(Handle<client::IRenderer> r, Handle<client::IAudioDevice> a,
@@ -43,6 +46,7 @@ namespace spades {
 		      startRequested(false),
 		      helper(helper) {
 			SPADES_MARK_FUNCTION();
+			SPLog("Startup screen object");
 			if (!renderer)
 				SPInvalidArgument("renderer");
 			if (!audioDevice)
@@ -52,7 +56,9 @@ namespace spades {
 
 			helper->BindStartupScreen(this);
 
+			SPLog("Startup screen script init");
 			DoInit();
+			SPLog("Startup screen script init done");
 		}
 
 		StartupScreen::~StartupScreen() {
@@ -279,7 +285,16 @@ namespace spades {
 				StartupScreenHelper *helper;
 
 			protected:
-				auto GetRendererType() -> RendererType override { return RendererType::SW; }
+				// The startup window used to ignore r_renderer and always
+				// build a software renderer. The GL probe can succeed and
+				// the next line in the log is still SWRenderer. Follow the
+				// setting so a capable device stays on GL.
+				auto GetRendererType() -> RendererType override {
+					RendererType type = SDLRunner::GetRendererType();
+					SPLog("Startup screen renderer: %s",
+					      type == RendererType::GL ? "gl" : "sw");
+					return type;
+				}
 				client::IAudioDevice *CreateAudioDevice() override {
 					return new audio::NullDevice();
 				}
@@ -292,7 +307,17 @@ namespace spades {
 			public:
 				ConcreteRunner(StartupScreenHelper *helper) : helper(helper) {}
 				bool RunAndGetStartFlag() {
-					this->Run(800, 480);
+					// 800x480 was a small window in the corner of a 1080p
+					// panel. The runner replaces this with the desktop mode
+					// when fullscreen is on.
+					int w = (int)r_videoWidth;
+					int h = (int)r_videoHeight;
+					if (w < 640)
+						w = 1920;
+					if (h < 480)
+						h = 1080;
+					SPLog("Startup screen size %d x %d", w, h);
+					this->Run(w, h);
 					return view->startRequested;
 				}
 			};

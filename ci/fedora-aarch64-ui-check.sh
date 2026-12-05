@@ -1,0 +1,239 @@
+#!/bin/bash
+# Start the packaged binary under Xvfb and llvmpipe, then under headless
+# Weston. OPENSPADES_SKIP_STARTUP leaves the beta startup window and
+# OPENSPADES_FORCE_GC runs full garbage-collection cycles on the main
+# screen. The non-free pak is downloaded only into this container so
+# SquareFontBig.png exists. It is not copied into the uploaded archive.
+set -euo pipefail
+
+if [ "$(uname -m)" != "aarch64" ]; then
+	echo "This script must run on aarch64 (got $(uname -m))." >&2
+	exit 1
+fi
+
+dnf install -y --setopt=install_weak_deps=False \
+	mesa-libGL mesa-libEGL libglvnd-opengl mesa-libgbm mesa-dri-drivers libdrm \
+	libXext libX11 libXrandr libXcursor libXfixes libXi \
+	libxkbcommon libwayland-client libwayland-cursor libdecor \
+	alsa-lib pulseaudio-libs \
+	xorg-x11-server-Xvfb weston curl unzip ca-certificates
+
+archive=/out/openspades-fedora44-aarch64.tar.gz
+test -f "$archive"
+root=/tmp/openspades-ui
+rm -rf "$root"
+mkdir -p "$root"
+tar -xf "$archive" -C "$root"
+
+pak=/tmp/openspades-paks
+rm -rf "$pak"
+mkdir -p "$pak"
+curl -fL --retry 3 -o "$pak/paks.zip" \
+	"https://github.com/yvt/openspades-paks/releases/download/r33/OpenSpadesDevPackage-r33.zip"
+unzip -q "$pak/paks.zip" -d "$pak/unz"
+test -f "$pak/unz/Nonfree/pak000-Nonfree.pak"
+test -f "$pak/unz/OfficialMods/font-unifont.pak"
+
+run_ui() {
+	name=$1
+	renderer=$2
+	home="/tmp/ui-$name"
+	rm -rf "$home"
+	mkdir -p "$home/openspades/Resources"
+	cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+	cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+	# llvmpipe rejects vsync and an accelerated-only visual. The device
+	# driver accepts the defaults.
+	# The main screen opens OpenAL. This container has no sound device, so
+	# the null driver keeps the frame loop and the GC running.
+	printf 'r_renderer: %s\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+		"$renderer" >"$home/openspades/Resources/SPConfig.cfg"
+
+	log="/tmp/openspades-ui-$name.txt"
+	set +e
+	# ./Resources is resolved from the working directory.
+	cd "$root"
+	xvfb-run -a -s '-screen 0 1280x720x24' \
+		env XDG_DATA_HOME="$home" \
+		LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+		SDL_VIDEODRIVER=x11 \
+		LIBGL_ALWAYS_SOFTWARE=1 \
+		GALLIUM_DRIVER=llvmpipe \
+		OPENSPADES_SKIP_STARTUP=1 \
+		OPENSPADES_FORCE_GC=1 \
+		timeout 25 "$root/bin/openspades" >"$log" 2>&1
+	code=$?
+	set -e
+	echo "=== $name renderer exit $code ==="
+	cat "$log"
+	echo "=== $name SystemMessages.log ==="
+	if [ -f "$home/openspades/Resources/SystemMessages.log" ]; then
+		cat "$home/openspades/Resources/SystemMessages.log"
+	fi
+	msg="$home/openspades/Resources/SystemMessages.log"
+	if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+		echo "$name run died on a signal." >&2
+		exit 1
+	fi
+	if ! grep -F 'Starting main screen' "$log" "$msg"; then
+		echo "$name run did not reach the main screen." >&2
+		exit 1
+	fi
+	if ! grep -F 'GC cycle finished' "$log" "$msg"; then
+		echo "$name run did not finish a GC cycle." >&2
+		exit 1
+	fi
+	if ! grep -F 'Starting Client Loop' "$log"; then
+		echo "$name run did not reach the client frame loop." >&2
+		exit 1
+	fi
+	if [ "$code" -ne 124 ]; then
+		echo "$name run left the frame loop (exit $code)." >&2
+		exit 1
+	fi
+	echo "$name renderer stayed in the frame loop."
+}
+
+run_ui gl gl
+run_ui sw sw
+echo "Xvfb UI check passed for gl and sw."
+
+# A connect is where the device GC crash happened: ConsoleScreen::AddLine
+# runs while the client still holds the renderer. Nothing is listening on
+# 32887. The client must log the connect and finish a GC cycle without a
+# fatal signal. It may stay in the frame loop or return after the failure.
+home=/tmp/ui-connect
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-connect.txt
+set +e
+cd "$root"
+xvfb-run -a -s '-screen 0 1280x720x24' \
+	env XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=x11 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_FORCE_GC=1 \
+	timeout 40 "$root/bin/openspades" 'aos://127.0.0.1:32887' >"$log" 2>&1
+code=$?
+set -e
+echo "=== connect renderer exit $code ==="
+cat "$log"
+msg="$home/openspades/Resources/SystemMessages.log"
+echo "=== connect SystemMessages.log ==="
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "connect run died on a signal." >&2
+	exit 1
+fi
+if ! grep -F 'Connecting to ' "$log" "$msg"; then
+	echo "connect run did not start a connection." >&2
+	exit 1
+fi
+if ! grep -F 'GC cycle finished' "$log" "$msg"; then
+	echo "connect run did not finish a GC cycle." >&2
+	exit 1
+fi
+if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
+	echo "connect run failed (exit $code)." >&2
+	exit 1
+fi
+echo "Connect UI check passed."
+
+# Headless Weston gives SDL a real Wayland socket and an EGL context, so
+# glewInit takes the no-GLX path that the Pocket hits.
+runtime=/tmp/xdg-wayland
+rm -rf "$runtime"
+mkdir -p "$runtime"
+chmod 700 "$runtime"
+export XDG_RUNTIME_DIR="$runtime"
+unset DISPLAY
+weston --backend=headless --socket=wayland-0 --width=1280 --height=720 \
+	>/tmp/weston.log 2>&1 &
+weston_pid=$!
+ready=0
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+	if [ -S "$runtime/wayland-0" ]; then
+		ready=1
+		break
+	fi
+	sleep 0.25
+done
+if [ "$ready" -ne 1 ]; then
+	echo "Weston did not create a Wayland socket." >&2
+	cat /tmp/weston.log >&2 || true
+	kill "$weston_pid" >/dev/null 2>&1 || true
+	exit 1
+fi
+
+home=/tmp/ui-wayland
+rm -rf "$home"
+mkdir -p "$home/openspades/Resources"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\n' \
+	>"$home/openspades/Resources/SPConfig.cfg"
+log=/tmp/openspades-ui-wayland.txt
+set +e
+cd "$root"
+env XDG_RUNTIME_DIR="$runtime" \
+	WAYLAND_DISPLAY=wayland-0 \
+	XDG_DATA_HOME="$home" \
+	LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+	SDL_VIDEODRIVER=wayland \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_FORCE_GC=1 \
+	timeout 25 "$root/bin/openspades" >"$log" 2>&1
+code=$?
+set -e
+kill "$weston_pid" >/dev/null 2>&1 || true
+echo "=== wayland renderer exit $code ==="
+cat "$log"
+echo "=== wayland SystemMessages.log ==="
+msg="$home/openspades/Resources/SystemMessages.log"
+if [ -f "$msg" ]; then
+	cat "$msg"
+fi
+if grep -F 'Fatal signal' "$log" || { [ -f "$msg" ] && grep -F 'Fatal signal' "$msg"; }; then
+	echo "Wayland run died on a signal." >&2
+	exit 1
+fi
+if ! grep -F 'SDL video driver: wayland' "$log" "$msg"; then
+	echo "Wayland run did not use the Wayland SDL driver." >&2
+	exit 1
+fi
+if ! grep -F 'GLEW init returned code 4' "$log" "$msg"; then
+	echo "Wayland run did not hit GLEW_ERROR_NO_GLX_DISPLAY." >&2
+	exit 1
+fi
+if ! grep -F 'starting SDLGLDevice' "$log" "$msg"; then
+	echo "Wayland run did not construct the GL device." >&2
+	exit 1
+fi
+if ! grep -F 'Starting main screen' "$log" "$msg"; then
+	echo "Wayland run did not reach the main screen." >&2
+	exit 1
+fi
+if ! grep -F 'GC cycle finished' "$log" "$msg"; then
+	echo "Wayland run did not finish a GC cycle." >&2
+	exit 1
+fi
+if ! grep -F 'Starting Client Loop' "$log" "$msg"; then
+	echo "Wayland run did not reach the first frame." >&2
+	exit 1
+fi
+if [ "$code" -ne 124 ]; then
+	echo "Wayland run left the frame loop (exit $code)." >&2
+	exit 1
+fi
+echo "Wayland UI check passed."

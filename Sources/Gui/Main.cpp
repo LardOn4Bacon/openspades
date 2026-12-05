@@ -19,6 +19,7 @@
  */
 
 #include <algorithm> //std::sort
+#include <cstdlib>
 #include <memory>
 #include <regex>
 
@@ -38,6 +39,7 @@
 #include <Client/Fonts.h>
 #include <Client/GameMap.h>
 #include <Core/ConcurrentDispatch.h>
+#include <Core/CrashHandler.h>
 #include <Core/CpuID.h>
 #include <Core/Debug.h>
 #include <Core/DirectoryFileSystem.h>
@@ -312,6 +314,8 @@ static std::string GetSDLPrefPath(const char *applicationName) {
 int main(int argc, char **argv) {
 #ifdef WIN32
 	SetUnhandledExceptionFilter(UnhandledExceptionProc);
+#else
+	spades::InstallCrashHandler();
 #endif
 
 	for (int i = 1; i < argc;) {
@@ -469,6 +473,9 @@ int main(int argc, char **argv) {
 		  new spades::DirectoryFileSystem(spades::g_userResourceDirectory, true));
 
 #endif
+
+		spades::SetCrashLogPath(
+		  (spades::g_userResourceDirectory + "/SystemMessages.log").c_str());
 
 		// start log output to SystemMessages.log
 		try {
@@ -631,12 +638,17 @@ int main(int argc, char **argv) {
 		pumpEvents();
 
 		// make sure the user sees the "pre-release version" text
+		bool skipStartup = std::getenv("OPENSPADES_SKIP_STARTUP") != nullptr;
 		bool forceStartupWindow =
+		  !skipStartup &&
 		  spades::PackageUpdateManager::GetInstance().GetCurrentVersionInfo().build < 4;
+		if (skipStartup)
+			SPLog("Skipping startup window");
 
 		// everything is now ready!
 		if (!g_autoconnect) {
-			if (!((int)cl_showStartupWindow != 0 || splashWindow->IsStartupScreenRequested() ||
+			if (skipStartup ||
+			    !((int)cl_showStartupWindow != 0 || splashWindow->IsStartupScreenRequested() ||
 			      forceStartupWindow)) {
 				splashWindow.reset();
 

@@ -70,6 +70,7 @@ namespace spades {
 
 		GLImage *GLImageManager::CreateImage(const std::string &name) {
 			SPADES_MARK_FUNCTION();
+			SPLog("Loading image %s", name.c_str());
 
 			Handle<Bitmap> bmp = Bitmap::Load(name);
 

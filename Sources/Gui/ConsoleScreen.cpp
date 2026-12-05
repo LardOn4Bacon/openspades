@@ -19,6 +19,9 @@
  */
 #include <ScriptBindings/Config.h>
 #include <ScriptBindings/ScriptFunction.h>
+#include <ScriptBindings/ScriptManager.h>
+
+#include <cstdlib>
 
 #include <Client/Fonts.h>
 
@@ -188,6 +191,18 @@ namespace spades {
 					AddLine(line);
 				}
 			}));
+
+			// Connecting logs "Connecting to ..." through AddLine, and that
+			// script call runs the GC. A full cycle here is the same moment
+			// the device crashed, while this screen still holds the renderer.
+			static int gcPasses = 0;
+			if (gcPasses < 4 && std::getenv("OPENSPADES_FORCE_GC") != nullptr) {
+				++gcPasses;
+				asIScriptEngine *engine = ScriptManager::GetInstance()->GetEngine();
+				engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE |
+				                       asGC_DESTROY_GARBAGE);
+				SPLog("GC cycle finished");
+			}
 
 			subview->RunFrame(dt);
 

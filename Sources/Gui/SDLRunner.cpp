@@ -19,6 +19,7 @@
  */
 
 #include <cctype>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 
@@ -453,6 +454,10 @@ namespace spades {
 				switch (rtype) {
 					case RendererType::GL:
 						sdlFlags = SDL_WINDOW_OPENGL;
+						// A framebuffer with alpha is composited as a
+						// see-through window by XWayland, KDE, and Gamescope.
+						SDL_SetHint(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, "0");
+						SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
 						SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 						SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
 						if (!r_allowSoftwareRendering)
@@ -469,23 +474,48 @@ namespace spades {
 					case RendererType::SW: sdlFlags = 0; break;
 				}
 
-				if (!m_hasSystemMenu) {
-					if (r_fullscreen)
-						sdlFlags |= SDL_WINDOW_FULLSCREEN;
-
-#ifdef __MACOSX__
-					if (!r_fullscreen)
-						sdlFlags |= SDL_WINDOW_BORDERLESS;
-#endif
+				SPLog("Fullscreen requested: %s", (int)r_fullscreen != 0 ? "yes" : "no");
+				if ((int)r_fullscreen != 0) {
+					SDL_DisplayMode desk;
+					if (SDL_GetDesktopDisplayMode(0, &desk) == 0 && desk.w >= 640 &&
+					    desk.h >= 480) {
+						SPLog("Desktop display mode %d x %d at %d Hz", desk.w, desk.h,
+						      desk.refresh_rate);
+						width = desk.w;
+						height = desk.h;
+					}
+					// Desktop fullscreen follows the compositor's mode, including
+					// a 1920x1080 handheld panel. Exclusive fullscreen left an
+					// 800x480 startup window in the corner.
+					sdlFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 				}
+				sdlFlags |= SDL_WINDOW_ALLOW_HIGHDPI;
+#ifdef __MACOSX__
+				if (!m_hasSystemMenu && !r_fullscreen)
+					sdlFlags |= SDL_WINDOW_BORDERLESS;
+#endif
+
+				const char *videoDriver = SDL_GetCurrentVideoDriver();
+				SPLog("SDL window create: driver=%s size=%dx%d fullscreen=%s",
+				      videoDriver != nullptr ? videoDriver : "(none)", width, height,
+				      (sdlFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0 ? "desktop" : "no");
+				std::fprintf(stderr, "SDL window create: driver=%s size=%dx%d fullscreen=%s\n",
+				             videoDriver != nullptr ? videoDriver : "(none)", width, height,
+				             (sdlFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0 ? "desktop" : "no");
+				std::fflush(stderr);
 
 				window = SDL_CreateWindow(caption.c_str(), SDL_WINDOWPOS_CENTERED,
 				                          SDL_WINDOWPOS_CENTERED, width, height, sdlFlags);
 
 				if (!window) {
 					std::string msg = SDL_GetError();
+					std::fprintf(stderr, "SDL window create failed: %s\n", msg.c_str());
+					std::fflush(stderr);
 					SPRaise("Failed to create graphics window: %s", msg.c_str());
 				}
+				SPLog("SDL video driver: %s", SDL_GetCurrentVideoDriver());
+				std::fprintf(stderr, "SDL video driver: %s\n", SDL_GetCurrentVideoDriver());
+				std::fflush(stderr);
 
 #ifdef __APPLE__
 #elif __unix
