@@ -129,6 +129,12 @@ if [ ! -x build/bin/openspades-flick-stick ]; then
 fi
 echo "Running flick stick test"
 ./build/bin/openspades-flick-stick
+if [ ! -x build/bin/openspades-control-layout ]; then
+	echo "openspades-control-layout was not built" >&2
+	exit 1
+fi
+echo "Running control layout test"
+./build/bin/openspades-control-layout
 if [ ! -x build/bin/openspades-fps-stats ]; then
 	echo "openspades-fps-stats was not built" >&2
 	exit 1

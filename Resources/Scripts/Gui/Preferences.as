@@ -666,6 +666,28 @@ namespace spades {
         }
     }
 
+    class LayoutPresetButton : spades::ui::RadioButton {
+        int preset;
+        ConfigItem @shown;
+        LayoutPresetButton(spades::ui::UIManager manager, string caption, int preset) {
+            super(manager);
+            this.Caption = caption;
+            this.preset = preset;
+            this.Toggle = true;
+            @shown = ConfigItem("cg_controlLayout");
+            this.Toggled = shown.IntValue == preset;
+        }
+        void OnActivated() {
+            RadioButton::OnActivated();
+            ApplyControlLayout(preset);
+            this.Toggled = true;
+        }
+        void Render() {
+            this.Toggled = shown.IntValue == preset;
+            RadioButton::Render();
+        }
+    }
+
     class StandardPreferenceLayouter {
         spades::ui::UIElement @Parent;
         private float FieldX = 250.f;
@@ -700,6 +722,23 @@ namespace spades {
                         f.BoundKey = "";
                     }
                 }
+            }
+        }
+
+        void AddLayoutPresets() {
+            spades::ui::UIElement @container = CreateItem();
+            spades::ui::Label label(Parent.Manager);
+            label.Text = _Tr("Preferences", "Layout");
+            label.Alignment = Vector2(0.f, 0.5f);
+            label.Bounds = AABB2(spades::UiPx(10.f), 0.f, spades::UiPx(240.f), spades::UiPx(32.f));
+            container.AddChild(label);
+            int count = LayoutMenuCount();
+            for (int i = 0; i < count; ++i) {
+                string caption = _Tr("Preferences", LayoutMenuCaption(i));
+                LayoutPresetButton field(Parent.Manager, caption, LayoutMenuPreset(i));
+                field.Bounds = AABB2(FieldX + FieldWidth / count * i, 1.f, FieldWidth / count,
+                                     spades::UiPx(30.f));
+                container.AddChild(field);
             }
         }
 
@@ -1083,6 +1122,7 @@ namespace spades {
             super(manager);
             this.Size = panelSize;
             StandardPreferenceLayouter layouter(this, fontManager);
+            layouter.AddLayoutPresets();
             layouter.AddHeading(_Tr("Preferences", "Sticks"));
             layouter.AddSliderField(_Tr("Preferences", "Look sensitivity"), "cg_gamepadSensitivity",
                                     0.2, 3.0, 0.1, ConfigNumberFormatter(1, "x"));

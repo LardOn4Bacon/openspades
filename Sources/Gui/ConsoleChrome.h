@@ -46,5 +46,12 @@ namespace spades {
 		void RequestUiTourExit();
 		bool UiTourShouldExit();
 		void UiTourComplete();
+
+		// The world-tour phase the client is drawing. -1 when that tour is not running.
+		void NoteTourPhase(int phase);
+		int TourPhase();
+		// While set, the world tour stays on the current in-world frame.
+		void SetLookProbeBusy(bool busy);
+		bool LookProbeBusy();
 	}
 }

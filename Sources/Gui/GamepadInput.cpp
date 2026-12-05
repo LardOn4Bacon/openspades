@@ -27,7 +27,10 @@
 #include <cstring>
 #include <sstream>
 
+#include "ConsoleChrome.h"
+#include "ControlLayout.h"
 #include "View.h"
+#include <Core/Exception.h>
 #include <Core/Debug.h>
 #include <Core/Settings.h>
 #include <Core/Strings.h>
@@ -73,6 +76,7 @@ DEFINE_SPADES_SETTING(cg_padGyro, "");
 DEFINE_SPADES_SETTING(cg_flickStick, "0");
 DEFINE_SPADES_SETTING(cg_flickTime, "0.1");
 DEFINE_SPADES_SETTING(cg_flickThreshold, "0.9");
+DEFINE_SPADES_SETTING(cg_controlLayout, "0");
 
 SPADES_SETTING(cg_keyAttack);
 SPADES_SETTING(cg_keyAltAttack);
@@ -116,6 +120,31 @@ namespace spades {
 		namespace {
 			void SetCaptureFlag(bool capture) { SetPadBindCapture(capture); }
 			std::string GetDebugText() { return PadDebugText(); }
+			int ScriptLayoutMenuCount() { return LayoutMenuCount(); }
+			int ScriptLayoutMenuPreset(int index) { return LayoutMenuPreset(index); }
+			std::string ScriptLayoutMenuCaption(int index) { return LayoutMenuCaption(index); }
+
+			void ApplyControlLayout(int id) {
+				if (id < 0)
+					return;
+				ControlLayout layout = LayoutForPreset(id);
+				cg_controlLayout = layout.id;
+				cg_gyroMode = layout.gyroMode;
+				cg_gyroSpace = layout.gyroSpace;
+				cg_flickStick = layout.flickStick;
+				cg_gyroSensitivity = layout.gyroSensitivity;
+				cg_flickTime = layout.flickTime;
+				SPLog("Layout preset %d applied: gyro mode %d, flick %d", layout.id, layout.gyroMode,
+				      layout.flickStick);
+				if (!layout.restoreBinds)
+					return;
+				int count = 0;
+				const LayoutBind *binds = DefaultControlBinds(count);
+				for (int i = 0; i < count; ++i) {
+					Settings::ItemHandle item(binds[i].name, nullptr);
+					item = std::string(binds[i].value);
+				}
+			}
 
 			class PadScriptRegistrar : public ScriptObjectRegistrar {
 			public:
@@ -129,6 +158,14 @@ namespace spades {
 					                            asFUNCTION(SetCaptureFlag), asCALL_CDECL);
 					eng->RegisterGlobalFunction("string GetPadDebugText()", asFUNCTION(GetDebugText),
 					                            asCALL_CDECL);
+					eng->RegisterGlobalFunction("void ApplyControlLayout(int)",
+					                            asFUNCTION(ApplyControlLayout), asCALL_CDECL);
+					eng->RegisterGlobalFunction("int LayoutMenuCount()",
+					                            asFUNCTION(ScriptLayoutMenuCount), asCALL_CDECL);
+					eng->RegisterGlobalFunction("int LayoutMenuPreset(int)",
+					                            asFUNCTION(ScriptLayoutMenuPreset), asCALL_CDECL);
+					eng->RegisterGlobalFunction("string LayoutMenuCaption(int)",
+					                            asFUNCTION(ScriptLayoutMenuCaption), asCALL_CDECL);
 					eng->SetDefaultNamespace("");
 				}
 			};
@@ -472,6 +509,104 @@ namespace spades {
 			}
 		}
 
+		void GamepadInput::ApplyStickLook(View &view, float dt, float rx, float ry) {
+			float dead = (float)cg_gamepadDeadzone;
+			if (dead < 0.f)
+				dead = 0.f;
+			if (dead > 0.9f)
+				dead = 0.9f;
+			float exponent = (float)cg_gamepadAimExponent;
+			if (exponent < 0.2f)
+				exponent = 1.f;
+			auto shape = [&](float v) {
+				float mag = std::fabs(v);
+				if (mag <= dead)
+					return 0.f;
+				float sign = v < 0.f ? -1.f : 1.f;
+				float scaled = (mag - dead) / (1.f - dead);
+				return sign * std::pow(scaled, exponent);
+			};
+			float yawBefore = 0.f;
+			float pitchBefore = 0.f;
+			float yawAfter = 0.f;
+			float pitchAfter = 0.f;
+			bool haveView = view.CopyViewAngles(yawBefore, pitchBefore);
+			float sens = (float)cg_gamepadSensitivity;
+			if (sens < 0.05f)
+				sens = 1.f;
+			bool flick = (int)cg_flickStick != 0;
+			float flickYaw = 0.f;
+			if (!flick) {
+				float aimX = shape(rx);
+				float aimY = shape(ry);
+				if (aimX != 0.f || aimY != 0.f)
+					view.MouseEvent(aimX * 900.f * sens * dt, aimY * 900.f * sens * dt);
+			} else {
+				// SDL Y is down. The flick-stick article's Y is forward.
+				float flickTime = (float)cg_flickTime;
+				float flickGate = (float)cg_flickThreshold;
+				if (flickGate < 0.1f)
+					flickGate = 0.1f;
+				if (flickGate > 0.99f)
+					flickGate = 0.99f;
+				flickYaw = FlickStickStep(flickStick, rx, -ry, dt, flickTime, flickGate);
+				// The article's right-flick is negative. Look-right in this game is positive.
+				if (flickYaw != 0.f)
+					view.LookRadians(-flickYaw, 0.f, false);
+			}
+			float lookDt = dt;
+			if (lookDt > 0.05f)
+				lookDt = 0.05f;
+			GyroSample sample = sensor;
+			if (sensorMs == 0 || SDL_GetTicks() - sensorMs > 150)
+				sample.hasGyro = false;
+			GyroConfig gyro;
+			int mode = (int)cg_gyroMode;
+			if (mode < 0 || mode > static_cast<int>(GyroMode::Ratchet))
+				mode = 0;
+			gyro.mode = static_cast<GyroMode>(mode);
+			gyro.space = (int)cg_gyroSpace != 0 ? GyroSpace::Player : GyroSpace::Local;
+			gyro.sensitivity = (float)cg_gyroSensitivity;
+			gyro.deadzone = (float)cg_gyroDeadzone;
+			gyro.smooth = (float)cg_gyroSmooth;
+			gyro.invertYaw = (int)cg_gyroInvertYaw != 0;
+			gyro.invertPitch = (int)cg_gyroInvertPitch != 0;
+			// Sample the trigger before the step. The edge below runs later in
+			// this frame, so a latched adsHeld would miss the press frame.
+			bool triggerDown = false;
+			if (SDL_GameController *pad = Active())
+				triggerDown = AxisValue(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 0.45f;
+			bool altIsTrigger = SpecHasToken((std::string)cg_padAltAttack, "LeftTrigger");
+			gyro.adsHeld = GyroAdsHeld(altIsTrigger, triggerDown, adsHeld);
+			gyro.ratchetHeld = ratchetHeld;
+			gyro.toggledOn = gyroToggle;
+			// Sensitivity 1 keeps the view's yaw rate equal to the sensor's, in radians.
+			AimPixels look = GyroAimStep(sample, gyro, gyroFilter, lookDt, 1.f);
+			if (look.x != 0.f || look.y != 0.f)
+				view.LookRadians(look.x, look.y, true);
+			if (!view.CopyViewAngles(yawAfter, pitchAfter))
+				haveView = false;
+			// Once a second while gyro or the flick stick is enabled. raw is the
+			// last sensor payload, in deg/s, even when it is too old to apply.
+			// flick angle is the latched flick, so it stays put while the stick is held.
+			// flick yaw is the turn consumed this frame. player yaw is the view after it.
+			static Uint32 lastAimLog = 0;
+			Uint32 nowMs = SDL_GetTicks();
+			bool fresh = sensorMs != 0 && nowMs - sensorMs <= 150;
+			if ((mode != 0 || flick) && (lastAimLog == 0 || nowMs - lastAimLog >= 1000)) {
+				lastAimLog = nowMs;
+				const float toDeg = 57.2957795f;
+				float flickDeg = flick ? flickStick.size * toDeg : 0.f;
+				SPLog("Gyro aim: raw %.1f %.1f %.1f deg/s, applied yaw %.4f pitch %.4f rad, "
+				      "flick yaw %.4f rad, layout %d, flick %s, flick angle %.1f deg, ads %d, "
+				      "fresh %d, view %d, player yaw %.4f -> %.4f pitch %.4f -> %.4f rad",
+				      sensor.gyro[0] * toDeg, sensor.gyro[1] * toDeg, sensor.gyro[2] * toDeg,
+				      look.x, look.y, -flickYaw, (int)cg_controlLayout, flick ? "on" : "off",
+				      flickDeg, gyro.adsHeld ? 1 : 0, fresh ? 1 : 0, haveView ? 1 : 0, yawBefore,
+				      yawAfter, pitchBefore, pitchAfter);
+			}
+		}
+
 		void GamepadInput::PollGame(View &view, float dt) {
 			SDL_GameController *pad = Active();
 			if (!pad)
@@ -497,58 +632,8 @@ namespace spades {
 			float ly = AxisValue(pad, swap ? SDL_CONTROLLER_AXIS_RIGHTY : SDL_CONTROLLER_AXIS_LEFTY);
 			float rx = AxisValue(pad, swap ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_RIGHTX);
 			float ry = AxisValue(pad, swap ? SDL_CONTROLLER_AXIS_LEFTY : SDL_CONTROLLER_AXIS_RIGHTY);
-			if (!g_padBindCapture) {
-				float sens = (float)cg_gamepadSensitivity;
-				if (sens < 0.05f)
-					sens = 1.f;
-				bool flick = (int)cg_flickStick != 0;
-				if (!flick) {
-					float aimX = shape(rx);
-					float aimY = shape(ry);
-					if (aimX != 0.f || aimY != 0.f)
-						view.MouseEvent(aimX * 900.f * sens * dt, aimY * 900.f * sens * dt);
-				} else {
-					// SDL Y is down. The flick-stick article's Y is forward.
-					float flickTime = (float)cg_flickTime;
-					float flickGate = (float)cg_flickThreshold;
-					if (flickGate < 0.1f)
-						flickGate = 0.1f;
-					if (flickGate > 0.99f)
-						flickGate = 0.99f;
-					float yaw = FlickStickStep(flickStick, rx, -ry, dt, flickTime, flickGate);
-					// The article's right-flick is negative. Look-right in this game is positive.
-					if (yaw != 0.f)
-						view.LookRadians(-yaw, 0.f, false);
-				}
-				float lookDt = dt;
-				if (lookDt > 0.05f)
-					lookDt = 0.05f;
-				GyroSample sample = sensor;
-				if (sensorMs == 0 || SDL_GetTicks() - sensorMs > 150)
-					sample.hasGyro = false;
-				GyroConfig gyro;
-				int mode = (int)cg_gyroMode;
-				if (mode < 0 || mode > static_cast<int>(GyroMode::Ratchet))
-					mode = 0;
-				gyro.mode = static_cast<GyroMode>(mode);
-				gyro.space = (int)cg_gyroSpace != 0 ? GyroSpace::Player : GyroSpace::Local;
-				gyro.sensitivity = (float)cg_gyroSensitivity;
-				gyro.deadzone = (float)cg_gyroDeadzone;
-				gyro.smooth = (float)cg_gyroSmooth;
-				gyro.invertYaw = (int)cg_gyroInvertYaw != 0;
-				gyro.invertPitch = (int)cg_gyroInvertPitch != 0;
-				// Sample the trigger before the step. The edge below runs later in
-				// this frame, so a latched adsHeld would miss the press frame.
-				bool triggerDown = AxisValue(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 0.45f;
-				bool altIsTrigger = SpecHasToken((std::string)cg_padAltAttack, "LeftTrigger");
-				gyro.adsHeld = GyroAdsHeld(altIsTrigger, triggerDown, adsHeld);
-				gyro.ratchetHeld = ratchetHeld;
-				gyro.toggledOn = gyroToggle;
-				// Sensitivity 1 keeps the view's yaw rate equal to the sensor's, in radians.
-				AimPixels look = GyroAimStep(sample, gyro, gyroFilter, lookDt, 1.f);
-				if (look.x != 0.f || look.y != 0.f)
-					view.LookRadians(look.x, look.y, true);
-			}
+			if (!g_padBindCapture)
+				ApplyStickLook(view, dt, rx, ry);
 
 			auto digital = [&](float axis, const std::string &negKey, const std::string &posKey,
 			                   bool &neg, bool &pos) {
@@ -606,10 +691,15 @@ namespace spades {
 			}
 #if SDL_VERSION_ATLEAST(2, 0, 14)
 			if (event.type == SDL_CONTROLLERSENSORUPDATE) {
-				SDL_GameController *pad = Active();
-				SDL_Joystick *joy = pad ? SDL_GameControllerGetJoystick(pad) : nullptr;
-				if (!joy || SDL_JoystickInstanceID(joy) != event.csensor.which)
-					return;
+				// which < 0 is the offline tour's synthetic event. A real pad still
+				// has to match the open controller.
+				bool synthetic = acceptSynthetic && event.csensor.which < 0;
+				if (!synthetic) {
+					SDL_GameController *pad = Active();
+					SDL_Joystick *joy = pad ? SDL_GameControllerGetJoystick(pad) : nullptr;
+					if (!joy || SDL_JoystickInstanceID(joy) != event.csensor.which)
+						return;
+				}
 				float *dest = nullptr;
 				if (event.csensor.sensor == SDL_SENSOR_GYRO) {
 					dest = sensor.gyro;
@@ -801,7 +891,87 @@ namespace spades {
 			DispatchToken(view, token, down);
 		}
 
+		void GamepadInput::RunLookProbe(View &view) {
+			if (UiTourMode() != "world" || lookProbeStep >= 5)
+				return;
+			if (lookProbeStep < 0) {
+				if (TourPhase() != 3 || view.NeedsAbsoluteMouseCoordinate())
+					return;
+				if (!view.CopyViewAngles(probeYaw0, probePitch0))
+					return;
+				probeSavedMode = (int)cg_gyroMode;
+				probeSavedSpace = (int)cg_gyroSpace;
+				probeSavedFlick = (int)cg_flickStick;
+				probeSavedSmooth = (float)cg_gyroSmooth;
+				probeSavedDead = (float)cg_gyroDeadzone;
+				// Local axes, no smoothing, so the synthetic yaw is the sensor rate times dt
+				// plus the flick. The device's own settings are put back afterwards.
+				cg_gyroMode = 1;
+				cg_gyroSpace = 0;
+				cg_flickStick = 1;
+				cg_gyroSmooth = 0.f;
+				cg_gyroDeadzone = 0.f;
+				SetLookProbeBusy(true);
+				RequestUiShot("world-before-gyro");
+				lookProbeStep = 0;
+				return;
+			}
+			const int applyFrames = 3;
+			if (lookProbeStep < applyFrames) {
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+				SDL_Event ev;
+				std::memset(&ev, 0, sizeof(ev));
+				ev.type = SDL_CONTROLLERSENSORUPDATE;
+				ev.csensor.which = -1;
+				ev.csensor.sensor = SDL_SENSOR_GYRO;
+				ev.csensor.data[1] = 1.f;
+				acceptSynthetic = true;
+				HandleEvent(ev, view);
+				acceptSynthetic = false;
+#else
+				sensor.hasGyro = true;
+				sensor.gyro[0] = 0.f;
+				sensor.gyro[1] = 1.f;
+				sensor.gyro[2] = 0.f;
+				sensorMs = SDL_GetTicks();
+#endif
+				// Full right. The flick article's angle for that stick is -pi/2, and the
+				// game negates it, so the player yaws right by a quarter turn.
+				ApplyStickLook(view, 0.05f, 1.f, 0.f);
+				lookProbeStep++;
+				return;
+			}
+			if (lookProbeStep == applyFrames) {
+				bool haveView = view.CopyViewAngles(probeYaw1, probePitch1);
+				float dy = probeYaw1 - probeYaw0;
+				const float pi = 3.14159265f;
+				while (dy > pi)
+					dy -= pi * 2.f;
+				while (dy < -pi)
+					dy += pi * 2.f;
+				cg_gyroMode = probeSavedMode;
+				cg_gyroSpace = probeSavedSpace;
+				cg_flickStick = probeSavedFlick;
+				cg_gyroSmooth = probeSavedSmooth;
+				cg_gyroDeadzone = probeSavedDead;
+				// Stay on this frame until the shot is captured. The tour's next
+				// picture would replace a shot that has not been written yet.
+				RequestUiShot("world-after-gyro");
+				lookProbeStep = applyFrames + 1;
+				if (!haveView || std::fabs(dy) < 0.5f) {
+					SPRaise("Look probe failed: player yaw %.4f -> %.4f (delta %.4f, view %d)",
+					        probeYaw0, probeYaw1, dy, haveView ? 1 : 0);
+				}
+				SPLog("Look probe passed: yaw %.4f -> %.4f pitch %.4f -> %.4f", probeYaw0,
+				      probeYaw1, probePitch0, probePitch1);
+				return;
+			}
+			SetLookProbeBusy(false);
+			lookProbeStep = 5;
+		}
+
 		void GamepadInput::Update(View &view, float dt) {
+			RunLookProbe(view);
 			bool menu = view.NeedsAbsoluteMouseCoordinate() || g_padBindCapture;
 			if (menu && !wasMenu)
 				ReleaseHeld(view);
