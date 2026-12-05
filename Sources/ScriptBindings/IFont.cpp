@@ -23,6 +23,8 @@
 
 namespace spades {
 	class FontRegistrar: public ScriptObjectRegistrar {
+		static void AddRef(client::IFont *self) { self->AddRef(); }
+		static void Release(client::IFont *self) { self->Release(); }
 		
 		
 	public:
@@ -43,14 +45,14 @@ namespace spades {
 					r = eng->RegisterObjectBehaviour("Font",
 													 asBEHAVE_ADDREF,
 													 "void f()",
-													 asMETHOD(client::IFont, AddRef),
-													 asCALL_THISCALL);
+													 asFUNCTION(AddRef),
+													 asCALL_CDECL_OBJFIRST);
 					manager->CheckError(r);
 					r = eng->RegisterObjectBehaviour("Font",
 													 asBEHAVE_RELEASE,
 													 "void f()",
-													 asMETHOD(client::IFont, Release),
-													 asCALL_THISCALL);
+													 asFUNCTION(Release),
+													 asCALL_CDECL_OBJFIRST);
 					manager->CheckError(r);
 					r = eng->RegisterObjectMethod("Font",
 												  "Vector2 Measure(const string& in)",

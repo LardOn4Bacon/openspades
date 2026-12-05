@@ -40,10 +40,12 @@ cmake -S . -B build \
 
 cmake --build build -j"$(nproc)"
 
-if [ -x build/bin/openspades-as-smoke ]; then
-	echo "Running AngelScript smoke test"
-	./build/bin/openspades-as-smoke
+if [ ! -x build/bin/openspades-as-smoke ]; then
+	echo "openspades-as-smoke was not built" >&2
+	exit 1
 fi
+echo "Running AngelScript smoke test"
+./build/bin/openspades-as-smoke
 
 cmake --install build --prefix /tmp/os-install
 

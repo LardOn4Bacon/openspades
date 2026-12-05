@@ -56,6 +56,14 @@ if(ANDROID)
         endif(CMAKE_ASM_COMPILER_WORKS)
 endif()
 
+# Linux aarch64. gcc preprocesses .S when it is the assembler driver.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+        enable_language(ASM)
+        set(ANGELSCRIPT_SOURCE ${ANGELSCRIPT_SOURCE}
+                ../../source/as_callfunc_arm64.cpp
+                ../../source/as_callfunc_arm64_gcc.S)
+endif()
+
 set(ANGELSCRIPT_HEADERS
         ../../include/angelscript.h
         ../../source/as_array.h

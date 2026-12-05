@@ -25,6 +25,8 @@ namespace spades{
 	namespace client {
 
 		class FontManagerRegistrar : public ScriptObjectRegistrar {
+			static void AddRef(FontManager *self) { self->AddRef(); }
+			static void Release(FontManager *self) { self->Release(); }
 			static IFont *GetGuiFont(FontManager *self) {
 				return Handle<IFont>{self->GetGuiFont()}.Unmanage();
 			}
@@ -51,13 +53,13 @@ namespace spades{
 						manager->CheckError(r);
 						r = eng->RegisterObjectBehaviour("FontManager",
 														 asBEHAVE_ADDREF, "void f()",
-														 asMETHOD(FontManager, AddRef),
-														 asCALL_THISCALL);
+														 asFUNCTION(AddRef),
+														 asCALL_CDECL_OBJFIRST);
 						manager->CheckError(r);
 						r = eng->RegisterObjectBehaviour("FontManager",
 														 asBEHAVE_RELEASE, "void f()",
-														 asMETHOD(FontManager, Release),
-														 asCALL_THISCALL);
+														 asFUNCTION(Release),
+														 asCALL_CDECL_OBJFIRST);
 						manager->CheckError(r);
 						r = eng->RegisterObjectMethod("FontManager",
 													  "Font@ get_GuiFont()",

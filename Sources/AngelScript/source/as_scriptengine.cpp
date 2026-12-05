@@ -207,6 +207,9 @@ AS_API const char * asGetLibraryOptions()
 #ifdef AS_ARM
 		"AS_ARM "
 #endif
+#ifdef AS_ARM64
+		"AS_ARM64 "
+#endif
 #ifdef AS_SOFTFP
 		"AS_SOFTFP "
 #endif
@@ -3994,6 +3997,37 @@ asCFuncdefType *asCScriptEngine::GenerateNewTemplateFuncdef(asCObjectType *templ
 	return fdt2;
 }
 
+#if defined(AS_ARM64)
+// GCC on aarch64 stores a virtual method pointer as (vtable byte offset, flag).
+// The flag is the low bit of the second word, the same layout as 32-bit ARM.
+// CallObjectMethod used to rebuild that pair as a member pointer of
+// asCSimpleDummy. That class has no vtable, so the compiler treats the offset
+// as a code address and the call never reaches the real method. GC behaviours
+// registered with asMETHOD on a virtual function (AddRef, Release, and the
+// rest on a class with a virtual destructor) go through this path, not
+// CallSystemFunction. Resolve the slot here and call the function directly:
+// this in x0, the next argument in x1, the return value in x0/w0.
+static void *CallObjectMethod_Arm64(void *obj, asSSystemFunctionInterface *i, void **selfOut)
+{
+	asPWORD adjust = (asPWORD)i->baseOffset;
+	void *self = obj;
+	if( adjust & 1 )
+		self = (void*)(asPWORD(obj) + (adjust >> 1));
+	else if( adjust )
+		self = (void*)(asPWORD(obj) + adjust);
+
+	asFUNCTION_t func = (asFUNCTION_t)i->func;
+	if( self && (i->callConv == ICC_VIRTUAL_THISCALL || (adjust & 1)) )
+	{
+		asFUNCTION_t *vt = *(asFUNCTION_t**)self;
+		func = vt[FuncPtrToUInt(func) / sizeof(void*)];
+	}
+	if( selfOut )
+		*selfOut = self;
+	return (void*)func;
+}
+#endif
+
 void asCScriptEngine::CallObjectMethod(void *obj, int func) const
 {
 	asCScriptFunction *s = scriptFunctions[func];
@@ -4012,6 +4046,12 @@ void asCScriptEngine::CallObjectMethod(void *obj, asSSystemFunctionInterface *i,
 	}
 	else if( i->callConv == ICC_THISCALL || i->callConv == ICC_VIRTUAL_THISCALL )
 	{
+#if defined(AS_ARM64)
+		void *self = 0;
+		void (*f)(void *) = (void (*)(void *))CallObjectMethod_Arm64(obj, i, &self);
+		if( f )
+			f(self);
+#else
 		// For virtual thiscalls we must call the method as a true class method
 		// so that the compiler will lookup the function address in the vftable
 		union
@@ -4027,6 +4067,7 @@ void asCScriptEngine::CallObjectMethod(void *obj, asSSystemFunctionInterface *i,
 		p.f.baseOffset = asPWORD(i->baseOffset);
 		void (asCSimpleDummy::*f)() = p.mthd;
 		(((asCSimpleDummy*)obj)->*f)();
+#endif
 	}
 	else /*if( i->callConv == ICC_CDECL_OBJLAST || i->callConv == ICC_CDECL_OBJFIRST )*/
 	{
@@ -4079,6 +4120,11 @@ bool asCScriptEngine::CallObjectMethodRetBool(void *obj, int func) const
 	}
 	else if( i->callConv == ICC_THISCALL || i->callConv == ICC_VIRTUAL_THISCALL )
 	{
+#if defined(AS_ARM64)
+		void *self = 0;
+		bool (*f)(void *) = (bool (*)(void *))CallObjectMethod_Arm64(obj, i, &self);
+		return f ? f(self) : false;
+#else
 		// For virtual thiscalls we must call the method as a true class method so that the compiler will lookup the function address in the vftable
 		union
 		{
@@ -4093,6 +4139,7 @@ bool asCScriptEngine::CallObjectMethodRetBool(void *obj, int func) const
 		p.f.baseOffset = asPWORD(i->baseOffset);
 		bool (asCSimpleDummy::*f)() = (bool (asCSimpleDummy::*)())(p.mthd);
 		return (((asCSimpleDummy*)obj)->*f)();
+#endif
 	}
 	else /*if( i->callConv == ICC_CDECL_OBJLAST || i->callConv == ICC_CDECL_OBJFIRST )*/
 	{
@@ -4146,6 +4193,11 @@ int asCScriptEngine::CallObjectMethodRetInt(void *obj, int func) const
 	}
 	else if( i->callConv == ICC_THISCALL || i->callConv == ICC_VIRTUAL_THISCALL )
 	{
+#if defined(AS_ARM64)
+		void *self = 0;
+		int (*f)(void *) = (int (*)(void *))CallObjectMethod_Arm64(obj, i, &self);
+		return f ? f(self) : 0;
+#else
 		// For virtual thiscalls we must call the method as a true class method so that the compiler will lookup the function address in the vftable
 		union
 		{
@@ -4160,6 +4212,7 @@ int asCScriptEngine::CallObjectMethodRetInt(void *obj, int func) const
 		p.f.baseOffset = asPWORD(i->baseOffset);
 		int (asCSimpleDummy::*f)() = (int (asCSimpleDummy::*)())(p.mthd);
 		return (((asCSimpleDummy*)obj)->*f)();
+#endif
 	}
 	else /*if( i->callConv == ICC_CDECL_OBJLAST || i->callConv == ICC_CDECL_OBJFIRST )*/
 	{
@@ -4213,6 +4266,11 @@ void *asCScriptEngine::CallObjectMethodRetPtr(void *obj, int func) const
 	}
 	else if( i->callConv == ICC_THISCALL || i->callConv == ICC_VIRTUAL_THISCALL )
 	{
+#if defined(AS_ARM64)
+		void *self = 0;
+		void *(*f)(void *) = (void *(*)(void *))CallObjectMethod_Arm64(obj, i, &self);
+		return f ? f(self) : 0;
+#else
 		// For virtual thiscalls we must call the method as a true class method so that the compiler will lookup the function address in the vftable
 		union
 		{
@@ -4227,6 +4285,7 @@ void *asCScriptEngine::CallObjectMethodRetPtr(void *obj, int func) const
 		p.f.baseOffset = asPWORD(i->baseOffset);
 		void *(asCSimpleDummy::*f)() = (void *(asCSimpleDummy::*)())(p.mthd);
 		return (((asCSimpleDummy*)obj)->*f)();
+#endif
 	}
 	else /*if( i->callConv == ICC_CDECL_OBJLAST || i->callConv == ICC_CDECL_OBJFIRST )*/
 	{
@@ -4273,7 +4332,11 @@ void *asCScriptEngine::CallObjectMethodRetPtr(void *obj, int param1, asCScriptFu
 #ifndef AS_NO_CLASS_METHODS
 	if( i->callConv == ICC_THISCALL || i->callConv == ICC_VIRTUAL_THISCALL )
 	{
-#if defined(__GNUC__) || defined(AS_PSVITA)
+#if defined(AS_ARM64)
+		void *self = 0;
+		void *(*f)(void *, int) = (void *(*)(void *, int))CallObjectMethod_Arm64(obj, i, &self);
+		return f ? f(self, param1) : 0;
+#elif defined(__GNUC__) || defined(AS_PSVITA)
 		// For virtual thiscalls we must call the method as a true class method so that the compiler will lookup the function address in the vftable
 		union
 		{
@@ -4402,6 +4465,12 @@ void asCScriptEngine::CallObjectMethod(void *obj, void *param, asSSystemFunction
 	}
 	else if( i->callConv == ICC_VIRTUAL_THISCALL || i->callConv == ICC_THISCALL )
 	{
+#if defined(AS_ARM64)
+		void *self = 0;
+		void (*f)(void *, void *) = (void (*)(void *, void *))CallObjectMethod_Arm64(obj, i, &self);
+		if( f )
+			f(self, param);
+#else
 		// For virtual thiscalls we must call the method as a true class method
 		// so that the compiler will lookup the function address in the vftable
 		union
@@ -4417,6 +4486,7 @@ void asCScriptEngine::CallObjectMethod(void *obj, void *param, asSSystemFunction
 		p.f.baseOffset = asPWORD(i->baseOffset);
 		void (asCSimpleDummy::*f)(void*) = (void (asCSimpleDummy::*)(void*))(p.mthd);
 		(((asCSimpleDummy*)obj)->*f)(param);
+#endif
 	}
 	else /*if( i->callConv == ICC_CDECL_OBJFIRST */
 	{

@@ -29,6 +29,11 @@ namespace spades {
 
 
 		class RendererRegistrar: public ScriptObjectRegistrar {
+			// Plain C calls. asMETHOD on aarch64 stores a member pointer the
+			// GC then invokes while deciding whether a live object is garbage.
+			// ReleaseAllHandles was destroying the GL renderer that way.
+			static void AddRef(IRenderer *self) { self->AddRef(); }
+			static void Release(IRenderer *self) { self->Release(); }
 			static void SetGameMap(GameMap *gameMap, IRenderer *r) {
 				try {
 					r->SetGameMap(gameMap);
@@ -257,13 +262,13 @@ namespace spades {
 						manager->CheckError(r);
 						r = eng->RegisterObjectBehaviour("Renderer",
 														 asBEHAVE_ADDREF, "void f()",
-														 asMETHOD(IRenderer, AddRef),
-														 asCALL_THISCALL);
+														 asFUNCTION(AddRef),
+														 asCALL_CDECL_OBJFIRST);
 						manager->CheckError(r);
 						r = eng->RegisterObjectBehaviour("Renderer",
 														 asBEHAVE_RELEASE, "void f()",
-														 asMETHOD(IRenderer, Release),
-														 asCALL_THISCALL);
+														 asFUNCTION(Release),
+														 asCALL_CDECL_OBJFIRST);
 						manager->CheckError(r);
 
 
