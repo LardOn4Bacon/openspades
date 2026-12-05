@@ -204,7 +204,7 @@ InputPlumber `1822d1e7` (tag message `chore(release): 0.79.0`, 2026-09-03) is th
 
 The IIO driver in that tree (`src/drivers/iio_imu/driver.rs`) only reads a device `industrial_io` can find by name. Nothing in the RP6 composite asks it to. The capability map on those sources is `rsinput1`, which maps keys, not accel or gyro.
 
-The image Jhmaal measured is Armada `20261116.298ad1a` (`PORTING.md` device checks; `os-release` commit `298ad1a8`). That commit's `packages/inputplumber/BASE.env` in armada-os/armada is `VERSION=0.83.0`, `COMMIT=4ed1f50c7801e4f91fd17ce1a7b2b9d8d8b82e69`, not the armada-packages pin. On top of 0.83.0 the image applies `patches/0005` through `0009`. `0007-feat-ssc-device-enablement.patch` adds this source to `50-retroid_pocket6.yaml` and leaves the target as `xbox-elite`:
+The image measured on the device is Armada `20261116.298ad1a` (`PORTING.md` device checks; `os-release` commit `298ad1a8`). That commit's `packages/inputplumber/BASE.env` in armada-os/armada is `VERSION=0.83.0`, `COMMIT=4ed1f50c7801e4f91fd17ce1a7b2b9d8d8b82e69`, not the armada-packages pin. On top of 0.83.0 the image applies `patches/0005` through `0009`. `0007-feat-ssc-device-enablement.patch` adds this source to `50-retroid_pocket6.yaml` and leaves the target as `xbox-elite`:
 
 ```yaml
   - group: imu
@@ -252,7 +252,7 @@ Targets whose `get_capabilities` include both `Gamepad::Gyro` and `Gamepad::Acce
 
 ### (c) `vhci_hcd` is missing, so the target is `ds5-edge`
 
-Jhmaal measured `modinfo: ERROR: Module vhci_hcd not found`. `deck` cannot be created on this image. `deck-uhid` stays `28de:12f0`, which SDL's Steam Deck driver does not open. The target that is both uhid and a sensor pad SDL 2.32.10 will open is `ds5-edge`.
+The device measured `modinfo: ERROR: Module vhci_hcd not found`. `deck` cannot be created on this image. `deck-uhid` stays `28de:12f0`, which SDL's Steam Deck driver does not open. The target that is both uhid and a sensor pad SDL 2.32.10 will open is `ds5-edge`.
 
 InputPlumber 0.83.0 writes FastRPC samples as `Capability::Gyroscope(Source::Center)` and `Capability::Accelerometer(Source::Center)` (Armada patch `0005`). `ds5-edge`'s `get_capabilities` lists those, and the USB report carries the scaled values (`Capability::Gyroscope` in `dualsense.rs`). There is still no IMU-only target. A second pad next to `xbox-elite` would lose: `ChooseControllerIndex` opens the elite GUID and leaves the Edge closed. The set replaces elite. It is `ds5-edge keyboard mouse`.
 
