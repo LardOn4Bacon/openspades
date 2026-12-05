@@ -143,7 +143,35 @@ On the device, this switched the live target and the rear buttons worked:
 sudo inputplumber device 0 targets set xbox-elite mouse touchpad keyboard
 ```
 
-They showed up as `BTN_TRIGGER_HAPPY5` and `BTN_TRIGGER_HAPPY7` and did spade and grenade in game. The stock `50-retroid_pocket6.yaml` already lists `xbox-elite`, but the composite that was running came up as `xbox-series`. What switches that composite from series to elite is unknown, pending a reboot check.
+They showed up as `BTN_TRIGGER_HAPPY5` and `BTN_TRIGGER_HAPPY7` and did spade and grenade in game. A reboot puts the target back.
+
+## Why a reboot returns xbox-series
+
+`50-retroid_pocket6.yaml` already asks for `xbox-elite` and `keyboard`. That is the file in InputPlumber `1822d1e7` (the commit `packages/inputplumber/BASE.env` pins as 0.79.0 in armada-os/armada-packages `f02c7c89`) and the same `target_devices` list in tag `v0.85.0`. `target_devices` is lines 33–38 of that yaml: `xbox-elite`, then `keyboard`. It does not list `xbox-series`, `mouse`, or `touchpad`.
+
+Boot does not stop there. `armada-controller-type.service` (`system_files/usr/lib/systemd/system/armada-controller-type.service` in armada `0eaabf61`) is `After=inputplumber.service` and its `ExecStart` is `/usr/libexec/armada/controller-type apply`. `apply` calls D-Bus `SetTargetDevices` on every composite device. `target_devices()` in that script (lines 107–112) sends the saved type plus `keyboard` and `mouse`, and adds `touchpad` when the type is `xb360` or `xbox-series`. `tests/controller-type-test.py` line 18 locks that list as `xbox-series`, `keyboard`, `mouse`, `touchpad`. That is the set that comes back after a reboot. `SetTargetDevices` (`src/dbus/interface/composite_device.rs` lines 194–216 in InputPlumber v0.85.0) only replaces the running targets. It does not write a config file, so `inputplumber device 0 targets set` lasts until the next `apply`.
+
+`controller_type` is read from `/etc/armada/controller.conf` (`controller-type` lines 9 and 49–60). If the value is missing or not one of the device's types, the first entry of `ARMADA_IP_TARGETS` is used. `system_files/usr/lib/armada/devices/defaults.conf` lines 39–42 set that list to `deck-uhid,xbox-series,xb360,ds5` and say the first entry is the default. `retroid-pocket-6.conf` does not set `ARMADA_IP_TARGETS`. `device-env` sources `defaults.conf`, then for model `Retroid Pocket 6` sources `retroid-pocket-6.conf` (lines 5, 39, and 46–48). `xbox-elite` is not in `CONTROLLER_TYPES` (lines 13–18), so `controller.conf` cannot store it. An unknown value is ignored and the first listed type is applied instead.
+
+An `/etc/inputplumber/devices.d` file is not enough. InputPlumber reads that directory (`src/config/path.rs` lines 37–46) and sorts by filename before directory (`path.rs` lines 96–101), so a `00-` file would be chosen ahead of `/usr/share/inputplumber/devices/50-retroid_pocket6.yaml`. `armada-controller-type.service` then runs and replaces those targets. The helper therefore does not install a composite yaml. The composite-device schema is not used.
+
+## Making elite survive a reboot
+
+From the extracted archive:
+
+```bash
+sudo ./tools/rp6-rear-buttons.sh install
+```
+
+That writes `/etc/systemd/system/openspades-rp6-rear-buttons.service` and enables it. The unit is `After=inputplumber.service armada-controller-type.service`. Its start command is `/usr/bin/inputplumber device 0 targets set xbox-elite mouse touchpad keyboard`, retried for 15 seconds. It does not change `/usr`. Running `install` again rewrites the same unit. `sudo ./tools/rp6-rear-buttons.sh uninstall` disables the unit and deletes that file. The current boot keeps whatever target is already set; the next boot follows Armada again.
+
+After install, reboot, then:
+
+```bash
+inputplumber device 0 targets list
+```
+
+The gamepad row has to be `xbox-elite`. `openspades.sh` stays unprivileged. If `inputplumber device 0 targets list` succeeds and does not mention `xbox-elite`, the launcher prints one line pointing at `sudo ./tools/rp6-rear-buttons.sh install`.
 
 ## Framerate log
 
