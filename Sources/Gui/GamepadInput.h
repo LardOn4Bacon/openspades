@@ -60,12 +60,12 @@ namespace spades {
 			void PollMenu(View &view, float dt);
 			void PollGame(View &view, float dt);
 			void EnableSensors(SDL_GameController *pad);
-			void NoteGyroButton(const std::string &token, bool down);
 			void DispatchToken(View &view, const std::string &token, bool down);
 			void PressActionKey(View &view, const std::string &key, bool down);
 			void ReleaseHeld(View &view);
 			static std::string InputForKeySetting(const std::string &setting);
 			static bool SpecHasToken(const std::string &spec, const std::string &token);
+			static bool SpecMatches(const std::string &spec, const std::string &token);
 
 		public:
 			~GamepadInput();

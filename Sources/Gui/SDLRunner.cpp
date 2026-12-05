@@ -508,6 +508,11 @@ namespace spades {
 #ifdef SDL_HINT_JOYSTICK_HIDAPI_PS5
 			SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
 #endif
+#ifdef SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE
+			// A missed first report leaves the Edge in simple mode, which does not
+			// register sensors. This hint's callback turns enhanced mode on.
+			SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
+#endif
 #ifdef SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK
 			// SDL 2.32.10 parses gyro only for the Steam Deck id 28de:1205. The hint
 			// has to be set before SDL_INIT_GAMECONTROLLER.

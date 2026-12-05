@@ -1,7 +1,9 @@
 #include "Gui/GyroAim.h"
+#include "Gui/PadRole.h"
 
 #include <cmath>
 #include <cstdio>
+#include <string>
 
 using spades::gui::AimPixels;
 using spades::gui::ApplyGyroDeadzone;
@@ -152,6 +154,21 @@ int main() {
 	float dead[3] = {0.3f, 0.4f, 0.f};
 	ApplyGyroDeadzone(dead, 0.5f);
 	Expect(dead[0] == 0.f && dead[1] == 0.f, "vector inside the deadzone is cleared");
+
+	using spades::gui::kSdlPaddle1;
+	using spades::gui::kSdlPaddle2;
+	using spades::gui::kSdlPaddle3;
+	using spades::gui::kSdlPaddle4;
+	using spades::gui::RearRole;
+	using spades::gui::RearRoleForButton;
+	using spades::gui::RearRoleToken;
+	Expect(RearRoleForButton(0x045e, 0x0b00, kSdlPaddle1) == RearRole::Right, "elite paddle 1 is the right rear");
+	Expect(RearRoleForButton(0x045e, 0x0b00, kSdlPaddle2) == RearRole::Left, "elite paddle 2 is the left rear");
+	Expect(RearRoleForButton(0x054c, 0x0df2, kSdlPaddle3) == RearRole::Right, "edge paddle 3 is the right rear");
+	Expect(RearRoleForButton(0x054c, 0x0df2, kSdlPaddle4) == RearRole::Left, "edge paddle 4 is the left rear");
+	Expect(RearRoleForButton(0x054c, 0x0df2, kSdlPaddle1) == RearRole::None, "edge paddle 1 is not a rear role");
+	Expect(std::string(RearRoleToken(RearRole::Right)) == "RightRear", "right role token");
+	Expect(std::string(RearRoleToken(RearRole::Left)) == "LeftRear", "left role token");
 
 	if (failures) {
 		std::fprintf(stderr, "%d gyro aim checks failed\n", failures);

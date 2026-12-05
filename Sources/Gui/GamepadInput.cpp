@@ -20,6 +20,7 @@
 
 #include "GamepadChoice.h"
 #include "GamepadInput.h"
+#include "PadRole.h"
 
 #include <cctype>
 #include <cmath>
@@ -43,10 +44,10 @@ DEFINE_SPADES_SETTING(cg_padSprint, "LeftStick");
 DEFINE_SPADES_SETTING(cg_padReload, "X");
 DEFINE_SPADES_SETTING(cg_padToolNext, "Y");
 DEFINE_SPADES_SETTING(cg_padToolPrev, "");
-DEFINE_SPADES_SETTING(cg_padToolSpade, "RightStick,Paddle1");
-DEFINE_SPADES_SETTING(cg_padToolBlock, "Paddle3");
-DEFINE_SPADES_SETTING(cg_padToolWeapon, "Paddle4");
-DEFINE_SPADES_SETTING(cg_padToolGrenade, "Paddle2");
+DEFINE_SPADES_SETTING(cg_padToolSpade, "RightStick,RightRear");
+DEFINE_SPADES_SETTING(cg_padToolBlock, "");
+DEFINE_SPADES_SETTING(cg_padToolWeapon, "");
+DEFINE_SPADES_SETTING(cg_padToolGrenade, "LeftRear");
 DEFINE_SPADES_SETTING(cg_padPalettePrev, "LeftShoulder");
 DEFINE_SPADES_SETTING(cg_padPaletteNext, "RightShoulder");
 DEFINE_SPADES_SETTING(cg_padPaletteLeft, "DPadLeft");
@@ -259,7 +260,14 @@ namespace spades {
 				SDL_GameControllerSetSensorEnabled(pad, SDL_SENSOR_GYRO, SDL_TRUE);
 			if (accel)
 				SDL_GameControllerSetSensorEnabled(pad, SDL_SENSOR_ACCEL, SDL_TRUE);
-			SPLog("Controller sensors: gyro %s, accel %s", gyro ? "yes" : "no", accel ? "yes" : "no");
+			float rate = 0.f;
+			if (gyro)
+				rate = SDL_GameControllerGetSensorDataRate(pad, SDL_SENSOR_GYRO);
+			const char *name = SDL_GameControllerName(pad);
+			unsigned vid = SDL_GameControllerGetVendor(pad);
+			unsigned pid = SDL_GameControllerGetProduct(pad);
+			SPLog("Gyro sensor: %s (%s, %04x:%04x, %.0f Hz)", gyro ? "present" : "absent",
+			      name != nullptr ? name : "unknown", vid, pid, rate);
 #else
 			(void)pad;
 			SPLog("Controller sensors: gyro no, accel no");
@@ -297,6 +305,17 @@ namespace spades {
 					return pad;
 			}
 			return nullptr;
+		}
+
+		bool GamepadInput::SpecMatches(const std::string &spec, const std::string &token) {
+			if (SpecHasToken(spec, token))
+				return true;
+			// A config saved against the elite indexes still means the two rear roles.
+			if (token == "RightRear" && SpecHasToken(spec, "Paddle1"))
+				return true;
+			if (token == "LeftRear" && SpecHasToken(spec, "Paddle2"))
+				return true;
+			return false;
 		}
 
 		bool GamepadInput::SpecHasToken(const std::string &spec, const std::string &token) {
@@ -347,21 +366,31 @@ namespace spades {
 			ratchetHeld = false;
 		}
 
-		void GamepadInput::NoteGyroButton(const std::string &token, bool down) {
-			if (SpecHasToken((std::string)cg_padAltAttack, token))
-				adsHeld = down;
-			if (!SpecHasToken((std::string)cg_padGyro, token))
-				return;
-			int mode = (int)cg_gyroMode;
-			if (mode == static_cast<int>(GyroMode::Ratchet))
-				ratchetHeld = down;
-			if (mode == static_cast<int>(GyroMode::Toggle) && down)
-				gyroToggle = !gyroToggle;
-		}
-
 		void GamepadInput::DispatchToken(View &view, const std::string &token, bool down) {
+			std::string role;
+			if (SDL_GameController *pad = Active()) {
+				int button = -1;
+				if (token == "Paddle1")
+					button = kSdlPaddle1;
+				else if (token == "Paddle2")
+					button = kSdlPaddle2;
+				else if (token == "Paddle3")
+					button = kSdlPaddle3;
+				else if (token == "Paddle4")
+					button = kSdlPaddle4;
+				if (button >= 0) {
+					if (const char *name = RearRoleToken(RearRoleForButton(
+					      SDL_GameControllerGetVendor(pad), SDL_GameControllerGetProduct(pad), button)))
+						role = name;
+				}
+			}
+			auto hit = [&](const std::string &spec) {
+				if (SpecMatches(spec, token))
+					return true;
+				return !role.empty() && role != token && SpecMatches(spec, role);
+			};
 			auto fire = [&](spades::Settings::ItemHandle &pad, spades::Settings::ItemHandle &key) {
-				if (SpecHasToken((std::string)pad, token))
+				if (hit((std::string)pad))
 					PressActionKey(view, InputForKeySetting((std::string)key), down);
 			};
 			fire(cg_padAttack, cg_keyAttack);
@@ -388,7 +417,15 @@ namespace spades {
 			if (SpecHasToken((std::string)cg_padMenu, token) && down)
 				view.KeyEvent("Escape", true);
 			fire(cg_padMisc1, cg_keyToggleStats);
-			NoteGyroButton(token, down);
+			if (hit((std::string)cg_padAltAttack))
+				adsHeld = down;
+			if (hit((std::string)cg_padGyro)) {
+				int mode = (int)cg_gyroMode;
+				if (mode == static_cast<int>(GyroMode::Ratchet))
+					ratchetHeld = down;
+				if (mode == static_cast<int>(GyroMode::Toggle) && down)
+					gyroToggle = !gyroToggle;
+			}
 		}
 
 		void GamepadInput::SendNav(View &view, int x, int y) {
@@ -718,11 +755,18 @@ namespace spades {
 				if (bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON)
 					joyIndex = bind.value.button;
 			}
-			SPLog("Gamepad '%s' button %s (sdl %d, joy %d) %s", name, token, event.cbutton.button,
-			      joyIndex, down ? "down" : "up");
-			debugText = std::string("Controller: ") + name + "\nLast button: " + token +
-			            " (sdl " + std::to_string(event.cbutton.button) + ", joy " +
-			            std::to_string(joyIndex) + ") " + (down ? "down" : "up");
+			const char *roleName = nullptr;
+			if (pad)
+				roleName = RearRoleToken(RearRoleForButton(SDL_GameControllerGetVendor(pad),
+				                                           SDL_GameControllerGetProduct(pad),
+				                                           event.cbutton.button));
+			SPLog("Gamepad '%s' button %s role %s (sdl %d, joy %d) %s", name, token,
+			      roleName != nullptr ? roleName : "-", event.cbutton.button, joyIndex,
+			      down ? "down" : "up");
+			debugText = std::string("Controller: ") + name + "\nLast button: " +
+			            (roleName != nullptr ? roleName : token) + " (sdl " +
+			            std::to_string(event.cbutton.button) + ", joy " + std::to_string(joyIndex) +
+			            ") " + (down ? "down" : "up");
 			g_padDebugText = debugText;
 
 			if (g_padBindCapture) {
@@ -731,7 +775,8 @@ namespace spades {
 					return;
 				}
 				if (down)
-					view.KeyEvent(std::string("PadBtn:") + token, true);
+					view.KeyEvent(std::string("PadBtn:") + (roleName != nullptr ? roleName : token),
+					              true);
 				return;
 			}
 
