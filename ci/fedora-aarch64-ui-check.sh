@@ -588,6 +588,7 @@ env XDG_RUNTIME_DIR="$runtime" \
 	OPENSPADES_AUTO_START=1 \
 	OPENSPADES_MAP_DELAY=32886 \
 	OPENSPADES_CONNECT_AFTER=127.0.0.1:32886 \
+	OPENSPADES_FPS_LOG=1 \
 	timeout -k 10 180 "$root/openspades.sh" >"$log" 2>&1
 code=$?
 set -e
@@ -641,6 +642,10 @@ if ! grep -F 'Main screen after disconnect' "$log" "$msg"; then
 fi
 if ! grep -F 'Join cycle test passed' "$log" "$msg"; then
 	echo "launcher run did not finish the join cycle (exit $code)." >&2
+	exit 1
+fi
+if ! grep -E 'FPS stats session avg [0-9]+\.[0-9] fps, 1% low [0-9]+\.[0-9] fps, frametime p50 [0-9]+\.[0-9][0-9] p95 [0-9]+\.[0-9][0-9] p99 [0-9]+\.[0-9][0-9] ms, frames [0-9]+' "$log" "$msg"; then
+	echo "launcher run did not log an FPS session summary." >&2
 	exit 1
 fi
 if grep -F 'GL error Invalid' "$log" "$msg" || grep -F 'Ignored GL error' "$log" "$msg"; then

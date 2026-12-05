@@ -3,6 +3,23 @@
 # Fetches the official non-free paks on first run. They are not shipped in the archive.
 set -u
 
+# OPENSPADES_FPS_LOG=10 logs a frame-time summary every 10 seconds.
+# ./openspades.sh --fps-log does the same. --fps-log 5 sets the interval.
+# 0 turns cg_fpsLog off. Unset leaves the saved value alone.
+fps_log=${OPENSPADES_FPS_LOG-}
+if [ "${1-}" = "--fps-log" ]; then
+	shift
+	case ${1-} in
+		''|*[!0-9.]*)
+			fps_log=10
+			;;
+		*)
+			fps_log=$1
+			shift
+			;;
+	esac
+fi
+
 # The archive root is this script's directory, including when it is started
 # from somewhere else or after the tree is moved. $0 is the path used to
 # launch the script, so extraction into ~/OpenSpades or any other folder works.
@@ -66,6 +83,10 @@ set_cfg r_multisamples 0
 set_cfg r_fogShadow 0
 set_cfg r_mapSoftShadow 0
 set_cfg r_ignoreGLErrors 0
+if [ -n "$fps_log" ]; then
+	set_cfg cg_fpsLog "$fps_log"
+	echo "FPS log interval: ${fps_log}s (cg_fpsLog)"
+fi
 
 # An SSH shell has none of the desktop session's variables. Plasma keeps
 # them on plasmashell and kwin. Copy the ones this launch did not set.

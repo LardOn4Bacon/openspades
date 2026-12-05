@@ -137,6 +137,50 @@ After the Elite pad is the one SDL opens, the two rear buttons use those default
 
 The game opens one GameController. It prefers the InputPlumber elite GUID (`5e040000000b`, `045e:0b00`) over the series GUID (`5e040000120b`, `045e:0b12`), then the first other gamecontroller. The match is the GUID vendor and product, not the device name. `Tests/GamepadChoiceTest.cpp` checks that order.
 
+On the device, this switched the live target and the rear buttons worked:
+
+```bash
+sudo inputplumber device 0 targets set xbox-elite mouse touchpad keyboard
+```
+
+They showed up as `BTN_TRIGGER_HAPPY5` and `BTN_TRIGGER_HAPPY7` and did spade and grenade in game. The stock `50-retroid_pocket6.yaml` already lists `xbox-elite`, but the composite that was running came up as `xbox-series`. What switches that composite from series to elite is unknown, pending a reboot check.
+
+## Framerate log
+
+`cg_stats` draws the current fps on the HUD. `r_debugTiming` and `r_debugTimingOutputLog` time individual GPU passes. Neither keeps an average, a 1% low, or frame-time percentiles, and neither writes a line you can copy without a keyboard. `cg_fpsLog` does. `0` is off. A positive value is the seconds between log lines.
+
+From the extracted archive:
+
+```bash
+cd ~/OpenSpades
+OPENSPADES_FPS_LOG=10 ./openspades.sh
+```
+
+The same interval from a flag, which has to be the first argument:
+
+```bash
+./openspades.sh --fps-log
+./openspades.sh --fps-log 10
+```
+
+`--fps-log` with no number is 10 seconds. `OPENSPADES_FPS_LOG=0 ./openspades.sh` writes `cg_fpsLog: 0` and turns it off. The value stays in `~/.local/share/openspades/Resources/SPConfig.cfg` until that file is changed.
+
+Join a server and play. Every interval, `SystemMessages.log` gets an `FPS stats window` line. Leaving the server, or quitting, adds an `FPS stats session` line for that connection. The main menu is not included. 1% low is the frame rate of the slowest 1% of frames (at least one frame). p50, p95, and p99 are frame times in milliseconds.
+
+Paste the `FPS stats session` line and a few `FPS stats window` lines from the middle of the match, and the server name. The file is `~/.local/share/openspades/Resources/SystemMessages.log`.
+
+```bash
+grep 'FPS stats' ~/.local/share/openspades/Resources/SystemMessages.log
+```
+
+A line looks like:
+
+```text
+FPS stats session avg 60.0 fps, 1% low 45.0 fps, frametime p50 16.67 p95 22.40 p99 33.30 ms, frames 6000
+```
+
+CI checks that shape under Weston and llvmpipe. Those numbers are not a device result.
+
 ## Sources
 
 - InputPlumber 0.85.0, commit `0f4b1995e9427463ac8af68ddcf316d07ca8a4dd`: `src/input/target/xpad.rs`, `src/input/event/evdev.rs`, `src/input/source/evdev/gamepad.rs`, `src/input/composite_device/targets.rs`, `src/input/composite_device/mod.rs`, `src/input/manager.rs`, `src/config/path.rs`, `src/config/capability_map.rs`, `rootfs/usr/share/inputplumber/capability_maps/rsinput_type1.yaml`, `rootfs/usr/share/inputplumber/devices/50-ayn_odin2.yaml`

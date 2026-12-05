@@ -295,6 +295,8 @@ namespace spades {
 		Client::~Client() {
 			SPADES_MARK_FUNCTION();
 
+			fpsLog.LogSession();
+
 			NetLog("Disconnecting");
 
 			DrawDisconnectScreen();
@@ -505,6 +507,7 @@ namespace spades {
 
 			lastFrameDt = dt;
 			fpsCounter.MarkFrame();
+			fpsLog.Frame(dt);
 
 			if (frameToRendererInit > 0) {
 				// waiting for renderer initialization
