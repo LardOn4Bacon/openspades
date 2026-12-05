@@ -59,6 +59,7 @@
 #include "World.h"
 
 #include "NetClient.h"
+#include "UIScale.h"
 #include <Gui/ConsoleChrome.h>
 
 DEFINE_SPADES_SETTING(cg_hitIndicator, "1");
@@ -103,6 +104,21 @@ namespace spades {
 				} else {
 					return name;
 				}
+			}
+
+			// Keyboard name, or the controller mark when a pad is the active input.
+			std::string ActionToken(Settings::ItemHandle &key, const char *padSetting) {
+				if (KeyboardHintsHidden())
+					return PadMarkSetting(padSetting);
+				return TranslateKeyName(static_cast<std::string>(key));
+			}
+
+			bool KeepHintLine(const std::string &line) {
+				if (line.empty())
+					return false;
+				if (KeyboardHintsHidden())
+					return true;
+				return PaintKeyboardHint(line);
 			}
 		} // namespace
 
@@ -562,8 +578,12 @@ namespace spades {
 								msg = _Tr("Client", "Out of Ammo");
 							} else if (weap.GetStock() > 0 &&
 							           weap.GetAmmo() < weap.GetClipSize() / 4) {
-								msg = _Tr("Client", "Press [{0}] to Reload",
-								          TranslateKeyName(cg_keyReloadWeapon));
+								std::string mark = ActionToken(cg_keyReloadWeapon, "cg_padReload");
+								if (!mark.empty()) {
+									msg = _Tr("Client", "Press [{0}] to Reload", mark);
+									if (!KeepHintLine(msg))
+										msg.clear();
+								}
 							}
 						} break;
 						default:;
@@ -649,25 +669,42 @@ namespace spades {
 
 			textY += 10.0f;
 
-			// Help messages (make sure to synchronize these with the keyboard input handler)
+			// Help messages. A gamepad replaces the key names with the bind marks.
+			auto one = [&](const char *fmt, Settings::ItemHandle &key, const char *pad) {
+				std::string mark = ActionToken(key, pad);
+				if (mark.empty())
+					return;
+				std::string line = _Tr("Client", fmt, mark);
+				if (KeepHintLine(line))
+					addLine(line);
+			};
+			auto two = [&](const char *fmt, Settings::ItemHandle &aKey, const char *aPad,
+			               Settings::ItemHandle &bKey, const char *bPad) {
+				std::string a = ActionToken(aKey, aPad);
+				std::string b = ActionToken(bKey, bPad);
+				if (a.empty() || b.empty())
+					return;
+				std::string line = _Tr("Client", fmt, a, b);
+				if (KeepHintLine(line))
+					addLine(line);
+			};
 			if (FollowsNonLocalPlayer(GetCameraMode())) {
 				if (GetCameraTargetPlayer().IsAlive()) {
-					addLine(_Tr("Client", "[{0}] Cycle camera mode", TranslateKeyName(cg_keyJump)));
+					one("[{0}] Cycle camera mode", cg_keyJump, "cg_padJump");
 				}
-				addLine(_Tr("Client", "[{0}/{1}] Next/previous player",
-				            TranslateKeyName(cg_keyAttack), TranslateKeyName(cg_keyAltAttack)));
+				two("[{0}/{1}] Next/previous player", cg_keyAttack, "cg_padAttack", cg_keyAltAttack,
+				    "cg_padAltAttack");
 
 				if (GetWorld()->GetLocalPlayer()->IsSpectator()) {
-					addLine(_Tr("Client", "[{0}] Unfollow", TranslateKeyName(cg_keyReloadWeapon)));
+					one("[{0}] Unfollow", cg_keyReloadWeapon, "cg_padReload");
 				}
 			} else {
-				addLine(_Tr("Client", "[{0}/{1}] Follow a player", TranslateKeyName(cg_keyAttack),
-				            TranslateKeyName(cg_keyAltAttack)));
+				two("[{0}/{1}] Follow a player", cg_keyAttack, "cg_padAttack", cg_keyAltAttack,
+				    "cg_padAltAttack");
 			}
 
 			if (GetCameraMode() == ClientCameraMode::Free) {
-				addLine(_Tr("Client", "[{0}/{1}] Go up/down", TranslateKeyName(cg_keyJump),
-				            TranslateKeyName(cg_keyCrouch)));
+				two("[{0}/{1}] Go up/down", cg_keyJump, "cg_padJump", cg_keyCrouch, "cg_padCrouch");
 			}
 
 			mapView->Draw();
@@ -962,6 +999,7 @@ namespace spades {
 
 		void Client::Draw2D() {
 			SPADES_MARK_FUNCTION();
+			NoteGamepadUi();
 
 			if (GetWorld()) {
 				Draw2DWithWorld();

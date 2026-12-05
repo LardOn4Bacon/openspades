@@ -66,6 +66,8 @@ namespace spades {
         else if (tour.phase == 2)
             ui.mainMenu.TourOpenSetup();
         else if (tour.phase == 3)
+            ui.mainMenu.TourSetupControls();
+        else if (tour.phase == 4)
             ui.mainMenu.TourSetupController();
     }
 
@@ -78,8 +80,10 @@ namespace spades {
         else if (tour.phase == 2)
             tour.Advance("setup-game");
         else if (tour.phase == 3)
+            tour.Advance("setup-controls");
+        else if (tour.phase == 4)
             tour.Advance("setup-controller");
-        tour.FinishAfter(3);
+        tour.FinishAfter(4);
     }
 
     void HandheldTourMainLate(MainScreenUI @ui) {

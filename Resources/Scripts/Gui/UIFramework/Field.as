@@ -437,7 +437,7 @@ namespace spades {
                 }
 
                 if (text.length == 0) {
-                    if (IsEnabled) {
+                    if (IsEnabled && spades::PaintKeyboardHint(Placeholder)) {
                         font.Draw(Placeholder, textPos, TextScale, PlaceholderColor);
                     }
                 } else {

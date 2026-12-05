@@ -530,14 +530,21 @@ namespace spades {
 			HandheldTourState &tour = g_handheldTour;
 			if (tour.entered != tour.phase) {
 				tour.entered = tour.phase;
-				if (tour.phase == 3)
+				auto player = world->GetLocalPlayer();
+				if (tour.phase == 3 && player && player->IsToolWeapon())
+					player->GetWeapon().ReloadDone(1, 40);
+				if (tour.phase == 4)
 					scriptedUI->EnterClientMenu();
-				else if (tour.phase == 4)
-					scriptedUI->EnterChatLog();
 				else if (tour.phase == 5)
+					scriptedUI->EnterChatLog();
+				else if (tour.phase == 6)
+					scriptedUI->EnterGlobalChatWindow();
+				else if (tour.phase == 7 && player)
+					player->SetTeam(2);
+				else if (tour.phase == 8)
 					scriptedUI->EnterControllerTest();
 			}
-			if (tour.phase <= 2)
+			if (tour.phase <= 3 || tour.phase == 7)
 				scriptedUI->CloseUI();
 			if (tour.phase == 0) {
 				inGameLimbo = true;
@@ -560,9 +567,10 @@ namespace spades {
 
 		void Client::FinishHandheldTour() {
 			HandheldTourState &tour = g_handheldTour;
-			static const char *names[] = {"limbo-team", "limbo-weapon", "scoreboard",
-			                              "pause",     "chat-log",     "controller-test"};
-			if (tour.phase >= 6) {
+			static const char *names[] = {"limbo-team", "limbo-weapon", "scoreboard", "hud-reload",
+			                              "pause",      "chat-log",     "chat-say",   "hud-spectate",
+			                              "controller-test"};
+			if (tour.phase >= 9) {
 				gui::RequestUiTourExit();
 				return;
 			}
@@ -571,7 +579,7 @@ namespace spades {
 			tour.hold = 0;
 			gui::RequestUiShot(names[tour.phase]);
 			tour.phase++;
-			if (tour.phase >= 6)
+			if (tour.phase >= 9)
 				gui::RequestUiTourExit();
 		}
 

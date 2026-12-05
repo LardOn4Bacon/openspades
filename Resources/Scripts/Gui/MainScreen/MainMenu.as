@@ -514,6 +514,11 @@ namespace spades {
             tourPrefs.TourSelectTab(0);
         }
 
+        void TourSetupControls() {
+            if (tourPrefs !is null)
+                tourPrefs.TourSelectTab(1);
+        }
+
         void TourSetupController() {
             if (tourPrefs !is null)
                 tourPrefs.TourSelectTab(2);

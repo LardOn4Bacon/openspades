@@ -86,6 +86,7 @@ namespace spades {
 		namespace {
 			bool g_padBindCapture = false;
 			std::string g_padDebugText = "No gamepad opened yet.";
+			int g_openGamepads = 0;
 
 			float AxisValue(SDL_GameController *pad, SDL_GameControllerAxis axis) {
 				if (!pad)
@@ -97,6 +98,7 @@ namespace spades {
 		void SetPadBindCapture(bool capture) { g_padBindCapture = capture; }
 		bool PadBindCapture() { return g_padBindCapture; }
 		std::string PadDebugText() { return g_padDebugText; }
+		bool AnyGamepadOpen() { return g_openGamepads > 0; }
 
 		namespace {
 			void SetCaptureFlag(bool capture) { SetPadBindCapture(capture); }
@@ -228,6 +230,7 @@ namespace spades {
 				SDL_free((void *)mapping);
 			}
 			pads.push_back(pad);
+			g_openGamepads++;
 			debugText = std::string("Controller: ") + SDL_GameControllerName(pad);
 			g_padDebugText = debugText;
 		}
@@ -250,6 +253,8 @@ namespace spades {
 					SPLog("Gamepad closed: '%s'", SDL_GameControllerName(*it));
 					SDL_GameControllerClose(*it);
 					pads.erase(it);
+					if (g_openGamepads > 0)
+						g_openGamepads--;
 					break;
 				}
 			}

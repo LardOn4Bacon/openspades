@@ -63,11 +63,15 @@ namespace spades {
                 AddChild(label);
             }
 
-            AddTab(GameOptionsPanel(Manager, options, fontManager),
+            // The settings list is built in the panel constructor. Give it the
+            // panel size first, or the list stays 0x0 and the rows never draw.
+            Vector2 panelSize(ContentsWidth - spades::UiPx(180.f),
+                              ContentsHeight - spades::UiPx(20.f));
+            AddTab(GameOptionsPanel(Manager, options, fontManager, panelSize),
                    _Tr("Preferences", "Game Options"));
-            AddTab(ControlOptionsPanel(Manager, options, fontManager),
+            AddTab(ControlOptionsPanel(Manager, options, fontManager, panelSize),
                    _Tr("Preferences", "Controls"));
-            AddTab(ControllerOptionsPanel(Manager, options, fontManager),
+            AddTab(ControllerOptionsPanel(Manager, options, fontManager, panelSize),
                    _Tr("Preferences", "Controller"));
             AddTab(MiscOptionsPanel(Manager, options, fontManager), _Tr("Preferences", "Misc"));
 
@@ -361,11 +365,13 @@ namespace spades {
     }
     class ConfigHotKeyField : spades::ui::UIElement {
         ConfigItem @config;
+        private string configName;
         private bool hover;
         spades::ui::EventHandler @KeyBound;
 
         ConfigHotKeyField(spades::ui::UIManager manager, string configName) {
             super(manager);
+            this.configName = configName;
             @config = ConfigItem(configName);
             IsMouseInteractive = true;
             GamepadFocusable = true;
@@ -449,44 +455,53 @@ namespace spades {
             renderer.DrawImage(img, AABB2(pos.x + size.x - 1.f, pos.y + 1.f, 1.f, size.y - 2.f));
 
             Font @font = this.Font;
-            string text = IsFocused
-                              ? _Tr("Preferences", "Press Key to Bind or [Escape] to Cancel...")
-                              : config.StringValue;
+            bool keyboardHint = not spades::KeyboardHintsHidden();
+            string text = keyboardHint
+                              ? (IsFocused ? _Tr("Preferences",
+                                                 "Press Key to Bind or [Escape] to Cancel...")
+                                           : config.StringValue)
+                              : spades::PadMarkForKeySetting(configName);
 
             Vector4 color(1, 1, 1, 1);
 
-            if (IsFocused) {
+            if (keyboardHint && IsFocused) {
                 color.w = abs(sin(Manager.Time * 2.f));
             } else {
                 AcceptsFocus = false;
             }
 
-            if (text == " " or text == "Space") {
-                text = _Tr("Preferences", "Space");
+            if (keyboardHint) {
+                if (text == " " or text == "Space") {
+                    text = _Tr("Preferences", "Space");
+                } else if (text.length == 0) {
+                    text = _Tr("Preferences", "Unbound");
+                    color.w *= 0.3f;
+                } else if (text == "Shift") {
+                    text = _Tr("Preferences", "Shift");
+                } else if (text == "Control") {
+                    text = _Tr("Preferences", "Control");
+                } else if (text == "Meta") {
+                    text = _Tr("Preferences", "Meta");
+                } else if (text == "Alt") {
+                    text = _Tr("Preferences", "Alt");
+                } else if (text == "LeftMouseButton") {
+                    text = _Tr("Preferences", "Left Mouse Button");
+                } else if (text == "RightMouseButton") {
+                    text = _Tr("Preferences", "Right Mouse Button");
+                } else if (text == "MiddleMouseButton") {
+                    text = _Tr("Preferences", "Middle Mouse Button");
+                } else if (text == "MouseButton4") {
+                    text = _Tr("Preferences", "Mouse Button 4");
+                } else if (text == "MouseButton5") {
+                    text = _Tr("Preferences", "Mouse Button 5");
+                } else {
+                    for (uint i = 0, len = text.length; i < len; i++)
+                        text[i] = ToUpper(text[i]);
+                }
+                if (not spades::PaintKeyboardHint(text))
+                    return;
             } else if (text.length == 0) {
-                text = _Tr("Preferences", "Unbound");
-                color.w *= 0.3f;
-            } else if (text == "Shift") {
-                text = _Tr("Preferences", "Shift");
-            } else if (text == "Control") {
-                text = _Tr("Preferences", "Control");
-            } else if (text == "Meta") {
-                text = _Tr("Preferences", "Meta");
-            } else if (text == "Alt") {
-                text = _Tr("Preferences", "Alt");
-            } else if (text == "LeftMouseButton") {
-                text = _Tr("Preferences", "Left Mouse Button");
-            } else if (text == "RightMouseButton") {
-                text = _Tr("Preferences", "Right Mouse Button");
-            } else if (text == "MiddleMouseButton") {
-                text = _Tr("Preferences", "Middle Mouse Button");
-            } else if (text == "MouseButton4") {
-                text = _Tr("Preferences", "Mouse Button 4");
-            } else if (text == "MouseButton5") {
-                text = _Tr("Preferences", "Mouse Button 5");
-            } else {
-                for (uint i = 0, len = text.length; i < len; i++)
-                    text[i] = ToUpper(text[i]);
+                return;
             }
 
             Vector2 txtSize = font.Measure(text);
@@ -850,8 +865,9 @@ namespace spades {
 
     class GameOptionsPanel : spades::ui::UIElement {
         GameOptionsPanel(spades::ui::UIManager @manager, PreferenceViewOptions @options,
-                         FontManager @fontManager) {
+                         FontManager @fontManager, Vector2 panelSize) {
             super(manager);
+            this.Size = panelSize;
 
             StandardPreferenceLayouter layouter(this, fontManager);
             layouter.AddHeading(_Tr("Preferences", "Player Information"));
@@ -900,8 +916,9 @@ namespace spades {
 
     class ControlOptionsPanel : spades::ui::UIElement {
         ControlOptionsPanel(spades::ui::UIManager @manager, PreferenceViewOptions @options,
-                            FontManager @fontManager) {
+                            FontManager @fontManager, Vector2 panelSize) {
             super(manager);
+            this.Size = panelSize;
 
             StandardPreferenceLayouter layouter(this, fontManager);
             layouter.AddHeading(_Tr("Preferences", "Weapons/Tools"));
@@ -1062,8 +1079,9 @@ namespace spades {
         private ControllerTestView @testView;
 
         ControllerOptionsPanel(spades::ui::UIManager @manager, PreferenceViewOptions @options,
-                               FontManager @fontManager) {
+                               FontManager @fontManager, Vector2 panelSize) {
             super(manager);
+            this.Size = panelSize;
             StandardPreferenceLayouter layouter(this, fontManager);
             layouter.AddHeading(_Tr("Preferences", "Sticks"));
             layouter.AddSliderField(_Tr("Preferences", "Look sensitivity"), "cg_gamepadSensitivity",

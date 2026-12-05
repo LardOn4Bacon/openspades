@@ -350,7 +350,7 @@ namespace spades {
 					pos.y = item.rect.GetMinY() + (item.rect.GetHeight() - size.y) / 2.f;
 					font.DrawShadow(msg, pos, 1.f, MakeVector4(1, 1, 1, 1),
 					                MakeVector4(0, 0, 0, 0.4f));
-					if (index > 0) {
+					if (index > 0 && PaintKeyboardHint(std::to_string(index))) {
 						std::stringstream ss;
 						ss << index;
 						msg = ss.str();

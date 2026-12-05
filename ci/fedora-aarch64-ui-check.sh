@@ -24,6 +24,24 @@ require_pointer_hidden() {
 	fi
 }
 
+require_log_line() {
+	local line=$1 log=$2 msg=$3 name=$4 what=$5
+	if ! grep -F "$line" "$log" &&
+		{ [ ! -f "$msg" ] || ! grep -F "$line" "$msg"; }; then
+		echo "$name did not record $what." >&2
+		exit 1
+	fi
+}
+
+forbid_keyboard_hint() {
+	local log=$1 msg=$2 name=$3
+	if grep -F 'UI keyboard hint:' "$log" ||
+		{ [ -f "$msg" ] && grep -F 'UI keyboard hint:' "$msg"; }; then
+		echo "$name rendered a keyboard or mouse hint while the gamepad was active." >&2
+		exit 1
+	fi
+}
+
 forbid_stale_images() {
 	local log=$1 msg=$2 name=$3
 	if grep -F 'deleted while the image is still alive' "$log" "$msg"; then
@@ -712,8 +730,10 @@ forbid_pointer_before_mouse "$log" "$msg" "launcher"
 require_pointer_hidden "$log" "$msg" "launcher"
 echo "Launcher UI check passed."
 
-# 1920x1080 controller screens. The before pass sets cg_uiScale to 1.
-# The after pass uses the default, tuned for a 7-inch 1080p panel.
+# 1920x1080 controller screens. Both passes stay at cg_uiScale 2.
+# The before pass sets OPENSPADES_UI_KEY_HINTS so the keyboard strings
+# are still drawn. The after pass treats the tour as a gamepad and
+# must not render those strings.
 check_png_size() {
 	local file=$1
 	python3 - "$file" <<'PY'
@@ -739,15 +759,15 @@ run_ui_tour() {
 	cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$home/openspades/Resources/"
 	cp "$pak/unz/OfficialMods/font-unifont.pak" "$home/openspades/Resources/"
 	local ui_scale=2
-	if [ "$before" = before ]; then
-		ui_scale=1
-	fi
 	printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1920\nr_videoHeight: 1080\ncl_showStartupWindow: %s\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\nr_radiosity: 0\nr_water: 0\nr_hdr: 0\nr_highPrec: 0\nr_ssao: 0\nr_softParticles: 0\ncg_uiScale: %s\n' \
 		"$([ "$mode" = startup ] && echo 1 || echo 0)" \
 		"$ui_scale" \
 		>"$home/openspades/Resources/SPConfig.cfg"
 	local log="/tmp/openspades-ui-tour-$label.txt"
 	local -a extra=()
+	if [ "$before" = before ]; then
+		extra+=(OPENSPADES_UI_KEY_HINTS=1)
+	fi
 	if [ "$mode" != startup ]; then
 		extra+=(OPENSPADES_SKIP_STARTUP=1)
 	fi
@@ -810,12 +830,22 @@ run_ui_tour() {
 	forbid_stale_images "$log" "$msg" "ui tour $label"
 	forbid_pointer_before_mouse "$log" "$msg" "ui tour $label"
 	require_pointer_hidden "$log" "$msg" "ui tour $label"
+	require_log_line "UI gamepad active: yes" "$log" "$msg" "ui tour $label" \
+		"that a gamepad was the active input"
+	if [ "$before" = before ]; then
+		require_log_line "UI keyboard hints: shown" "$log" "$msg" "ui tour $label" \
+			"that keyboard hints were still drawn"
+	else
+		require_log_line "UI keyboard hints: hidden" "$log" "$msg" "ui tour $label" \
+			"that keyboard hints were hidden"
+		forbid_keyboard_hint "$log" "$msg" "ui tour $label"
+	fi
 	local name
 	local expect
 	case "$mode" in
 		startup) expect="startup-graphics startup-audio" ;;
-		menu) expect="main-menu server-browser setup-game setup-controller" ;;
-		world) expect="limbo-team limbo-weapon scoreboard pause chat-log controller-test" ;;
+		menu) expect="main-menu server-browser setup-game setup-controls setup-controller" ;;
+		world) expect="limbo-team limbo-weapon scoreboard hud-reload pause chat-log chat-say hud-spectate controller-test" ;;
 		*) echo "unknown tour mode $mode" >&2; exit 1 ;;
 	esac
 	for name in $expect; do

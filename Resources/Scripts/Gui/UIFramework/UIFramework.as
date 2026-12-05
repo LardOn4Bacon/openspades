@@ -605,6 +605,7 @@ namespace spades {
             }
 
             void Render() {
+                spades::NoteGamepadUi();
                 if (RootElement.Visible) {
                     RootElement.Render();
                 }
