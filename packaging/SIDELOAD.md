@@ -59,7 +59,7 @@ An SSH shell does not inherit the Plasma session. The launcher reads `WAYLAND_DI
 ~/OpenSpades/openspades.sh
 ```
 
-The launcher writes `r_renderer: gl` into `SPConfig.cfg` on every start. To keep the software renderer, launch with `OPENSPADES_RENDERER=sw`. It also writes `r_fullscreen: 1`, `r_videoWidth: 1920`, and `r_videoHeight: 1080` so the window matches the Pocket's panel. Override those with `OPENSPADES_FULLSCREEN`, `OPENSPADES_WIDTH`, and `OPENSPADES_HEIGHT`. When `WAYLAND_DISPLAY` is set and `SDL_VIDEODRIVER` is not, the launcher selects SDL's Wayland driver. An explicit `SDL_VIDEODRIVER`, including `SDL_VIDEODRIVER=x11`, is left as set. Over SSH, `SDL_VIDEODRIVER=x11` uses the `DISPLAY` and `XAUTHORITY` copied from the Plasma session.
+The launcher writes `r_renderer: gl` into `SPConfig.cfg` on every start. To keep the software renderer, launch with `OPENSPADES_RENDERER=sw`. It also writes `r_fullscreen: 1`, `r_videoWidth: 1920`, and `r_videoHeight: 1080` so the window matches the Pocket's panel. Override those with `OPENSPADES_FULLSCREEN`, `OPENSPADES_WIDTH`, and `OPENSPADES_HEIGHT`. On the Plasma desktop, when a Wayland socket exists and `SDL_VIDEODRIVER` is not set, the launcher selects SDL's Wayland driver. An explicit `SDL_VIDEODRIVER`, including `SDL_VIDEODRIVER=x11`, is left as set. Over SSH, `SDL_VIDEODRIVER=x11` uses the `DISPLAY` and `XAUTHORITY` copied from the Plasma session. Every run appends to `~/.local/share/openspades/launcher.log` (the working directory it was started in, the driver it chose, and the game's exit code).
 
 The script needs the network once, to fetch the official paks into `~/.local/share/openspades/Resources/`. It also writes a desktop entry at `~/.local/share/applications/openspades-armada.desktop`. After that, OpenSpades shows up in the Plasma menu.
 
@@ -70,9 +70,19 @@ If the pak download fails, the game still starts and Quick Connect still works. 
 1. In Desktop Mode, open Steam.
 2. Games, Add a Non-Steam Game to My Library, Browse.
 3. Select `/var/home/armada/OpenSpades/openspades.sh` (`$HOME/OpenSpades/openspades.sh`).
-4. Return to Game Mode and launch that shortcut.
+4. Leave the shortcut's compatibility tool unset. Proton and FEX are for other titles. This client is a native aarch64 program.
+5. Return to Game Mode and launch that shortcut.
 
-Steam and Gamescope were not exercised from this repository. If the shortcut does not start, launch `openspades.sh` from Desktop Mode first and confirm the paks downloaded.
+Game Mode is a Gamescope session (`gamescope-session-plus steam`). Gamescope presents a game through that game's Xwayland, so the launcher selects `SDL_VIDEODRIVER=x11` when it sees a Gamescope session and a `DISPLAY`. It does not hand SDL the Gamescope Wayland socket. It also drops `LD_PRELOAD` and `LD_LIBRARY_PATH` inherited from Steam before it sets `LD_LIBRARY_PATH` to the archive `lib/` directory, and it `cd`s to its own directory before starting the client.
+
+If the shortcut returns to Steam without a window, the launcher log is still on disk:
+
+```sh
+cat ~/.local/share/openspades/launcher.log
+tail -n 80 ~/.local/share/openspades/Resources/SystemMessages.log
+```
+
+A missing `launcher.log` means the script never ran (the shortcut target is not this file, or the dynamic linker stopped `/bin/sh` before the script could clear `LD_PRELOAD`). Desktop Mode can still launch `openspades.sh` from a terminal to confirm the paks downloaded.
 
 ## 7. Controller profile
 

@@ -68,7 +68,7 @@ dnf install -y --setopt=install_weak_deps=False \
 	libXext libX11 libXrandr libXcursor libXfixes libXi \
 	libxkbcommon libwayland-client libwayland-cursor libdecor \
 	alsa-lib pulseaudio-libs \
-	xorg-x11-server-Xvfb weston curl unzip ca-certificates python3
+	xorg-x11-server-Xvfb weston curl unzip ca-certificates python3 gcc
 
 archive=/out/openspades-fedora44-aarch64.tar.gz
 test -f "$archive"
@@ -729,6 +729,134 @@ forbid_stale_images "$log" "$msg" "launcher"
 forbid_pointer_before_mouse "$log" "$msg" "launcher"
 require_pointer_hidden "$log" "$msg" "launcher"
 echo "Launcher UI check passed."
+
+# Game Mode does not run Plasma, Steam's shortcut cwd is not the archive,
+# and Steam can pass LD_PRELOAD / LD_LIBRARY_PATH into the shortcut. This
+# pass starts in /tmp, points Wayland at a missing socket, marks the session
+# as Gamescope, and preloads a library that exits 97 only inside bin/openspades.
+# Xvfb supplies DISPLAY. The launcher must drop the preload, select x11, and
+# reach the main screen.
+cat >/tmp/steam-preload-abort.c <<'EOF'
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+__attribute__((constructor)) static void abort_if_game(void) {
+	char buf[512];
+	FILE *f = fopen("/proc/self/cmdline", "rb");
+	size_t n;
+	size_t i;
+	if (!f)
+		return;
+	n = fread(buf, 1, sizeof buf - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	for (i = 0; i < n; i++) {
+		if (buf[i] == 0)
+			buf[i] = ' ';
+	}
+	if (strstr(buf, "/bin/openspades"))
+		_exit(97);
+}
+EOF
+gcc -shared -fPIC -o /tmp/steam-preload-abort.so /tmp/steam-preload-abort.c
+mkdir -p /tmp/steam-decoy-libs
+steam_home=/tmp/ui-steam-launch
+steam_runtime=/tmp/ui-steam-runtime
+rm -rf "$steam_home" "$steam_runtime"
+mkdir -p "$steam_home/openspades/Resources" "$steam_runtime"
+cp "$pak/unz/Nonfree/pak000-Nonfree.pak" "$steam_home/openspades/Resources/"
+cp "$pak/unz/OfficialMods/font-unifont.pak" "$steam_home/openspades/Resources/"
+printf 'r_renderer: gl\nr_vsync: 0\nr_allowSoftwareRendering: 1\nr_fullscreen: 0\nr_videoWidth: 1280\nr_videoHeight: 720\ncl_showStartupWindow: 0\ns_audioDriver: null\nr_ignoreGLErrors: 0\ncg_playerName: Tester\ncg_playerNameIsSet: 1\ncg_uiScale: 1\n' \
+	>"$steam_home/openspades/Resources/SPConfig.cfg"
+printf 'DISPLAY=:1\nGAMESCOPE_WAYLAND_DISPLAY=wayland-gamescope\n' \
+	>"$steam_runtime/gamescope-environment"
+steam_log=/tmp/openspades-ui-steam.txt
+set +e
+cd /tmp
+xvfb-run -a -s '-screen 0 1280x720x24' \
+	env XDG_RUNTIME_DIR="$steam_runtime" \
+	XDG_DATA_HOME="$steam_home" \
+	XDG_CURRENT_DESKTOP=gamescope \
+	XDG_SESSION_TYPE=wayland \
+	WAYLAND_DISPLAY=wayland-missing \
+	LD_PRELOAD=/tmp/steam-preload-abort.so \
+	LD_LIBRARY_PATH=/tmp/steam-decoy-libs \
+	SteamAppId=0 \
+	SteamGameId=0 \
+	LIBGL_ALWAYS_SOFTWARE=1 \
+	GALLIUM_DRIVER=llvmpipe \
+	OPENSPADES_SKIP_STARTUP=1 \
+	OPENSPADES_FULLSCREEN=0 \
+	OPENSPADES_WIDTH=1280 \
+	OPENSPADES_HEIGHT=720 \
+	timeout -k 10 120 "$root/openspades.sh" >"$steam_log" 2>&1
+steam_code=$?
+set -e
+echo "=== steam-like launcher exit $steam_code ==="
+cat "$steam_log"
+steam_msg="$steam_home/openspades/Resources/SystemMessages.log"
+steam_launch_log="$steam_home/openspades/launcher.log"
+echo "=== steam-like launcher.log ==="
+if [ -f "$steam_launch_log" ]; then
+	cat "$steam_launch_log"
+fi
+if [ "$steam_code" -eq 97 ]; then
+	echo "steam-like launch leaked LD_PRELOAD into the game." >&2
+	exit 1
+fi
+if [ "$steam_code" -ne 124 ]; then
+	echo "steam-like launch left the frame loop (exit $steam_code)." >&2
+	exit 1
+fi
+if [ ! -f "$steam_launch_log" ]; then
+	echo "steam-like launch did not write launcher.log." >&2
+	exit 1
+fi
+if ! grep -F 'Cleared LD_PRELOAD and LD_LIBRARY_PATH' "$steam_launch_log"; then
+	echo "steam-like launch did not record clearing Steam library injection." >&2
+	exit 1
+fi
+if ! grep -F 'LD_PRELOAD: unset' "$steam_launch_log"; then
+	echo "steam-like launch still had LD_PRELOAD set for the game." >&2
+	exit 1
+fi
+if ! grep -F "LD_LIBRARY_PATH: $root/lib" "$steam_launch_log"; then
+	echo "steam-like launch did not replace LD_LIBRARY_PATH with the archive lib directory." >&2
+	exit 1
+fi
+if ! grep -F 'launch cwd: /tmp' "$steam_launch_log"; then
+	echo "steam-like launch did not record the foreign working directory." >&2
+	exit 1
+fi
+if ! grep -F "cwd: $root" "$steam_launch_log"; then
+	echo "steam-like launch did not cd to the archive." >&2
+	exit 1
+fi
+if ! grep -F 'Gamescope session with DISPLAY. Using x11 (Xwayland).' "$steam_launch_log"; then
+	echo "steam-like launch did not select the Xwayland driver." >&2
+	exit 1
+fi
+if ! grep -F 'SDL_VIDEODRIVER: x11' "$steam_launch_log"; then
+	echo "steam-like launch did not record SDL_VIDEODRIVER=x11." >&2
+	exit 1
+fi
+if ! grep -F 'Game exit code: 124' "$steam_launch_log"; then
+	echo "steam-like launch did not record the game exit code." >&2
+	exit 1
+fi
+if ! grep -F 'Starting main screen' "$steam_log" "$steam_msg"; then
+	echo "steam-like launch did not reach the main screen." >&2
+	exit 1
+fi
+if grep -F 'SDL_GL_MakeCurrent failed' "$steam_log" "$steam_msg"; then
+	echo "steam-like launch failed to bind a renderer's own context." >&2
+	exit 1
+fi
+if grep -F 'Fatal signal' "$steam_log" || { [ -f "$steam_msg" ] && grep -F 'Fatal signal' "$steam_msg"; }; then
+	echo "steam-like launch died on a signal." >&2
+	exit 1
+fi
+echo "Steam-like launcher check passed."
 
 # 1920x1080 controller screens. Both passes stay at cg_uiScale 2.
 # The before pass sets OPENSPADES_UI_KEY_HINTS so the keyboard strings
