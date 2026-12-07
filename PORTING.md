@@ -295,7 +295,7 @@ Shaders in `Resources/Shaders/` are legacy desktop GLSL (`attribute`, `varying`,
 
 ## Chosen path
 
-Build native aarch64 Linux. Package it as an aarch64 Flatpak based on `flatpak/jp.yvt.OpenSpades.json`, or as a `$HOME` tarball with a `.desktop` file and a Steam non-Steam shortcut so Game Mode can launch it. Leave `r_renderer=gl` and use Mesa desktop GL (Freedreno). Armada already ships that as `mesa-libGL`.
+Build native aarch64 Linux. Package it as an aarch64 Flatpak based on `flatpak/jp.yvt.OpenSpades.json`, or as a `$HOME` tarball with a `.desktop` file and a Steam non-Steam shortcut so Game Mode can launch it. Game Mode's Gamescope presents the game through Xwayland, so that shortcut uses SDL's x11 driver. Leave `r_renderer=gl` and use Mesa desktop GL (Freedreno). Armada already ships that as `mesa-libGL`.
 
 v1 is not an APK, not a PortMaster package, and not a GLES rewrite. The client is a desktop GL program with the extension list above, PortMaster does not target Armada, and Waydroid would be a separate Android port. A GLES backend is optional later. This Pocket 6 already exposes an OpenGL 4.6 compatibility profile (see Device checks). What is still open is whether that profile advertises every extension startup requires.
 
