@@ -20,6 +20,7 @@
 
 #include "SplashWindow.h"
 
+#include <cstdio>
 #include <Core/Bitmap.h>
 #include <Core/MemoryStream.h>
 #include "Icon.h"
@@ -41,9 +42,13 @@ namespace spades
 								  SDL_WINDOWPOS_CENTERED, bmp->GetWidth(), bmp->GetHeight(),
 								  SDL_WINDOW_BORDERLESS);
 		if (window == nullptr) {
+			std::fprintf(stderr, "milestone: splash window failed: %s\n", SDL_GetError());
+			std::fflush(stderr);
 			SPLog("Creation of splash window failed.");
 			return;
 		}
+		std::fprintf(stderr, "milestone: splash window created\n");
+		std::fflush(stderr);
 
 		surface = SDL_GetWindowSurface(window);
 		if (surface == nullptr) {

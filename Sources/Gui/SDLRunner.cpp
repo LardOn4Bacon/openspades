@@ -24,6 +24,10 @@
 #include <cstring>
 #include <memory>
 
+#if defined(__unix) && !defined(__APPLE__)
+#include <SDL_syswm.h>
+#endif
+
 #include "GamepadInput.h"
 #include "SDLRunner.h"
 #include <Client/UIScale.h>
@@ -463,6 +467,13 @@ namespace spades {
 					SDL_UnlockSurface(surface);
 				}
 				SDL_UpdateWindowSurface(wnd);
+				static bool notedFirstSwap = false;
+				if (!notedFirstSwap) {
+					notedFirstSwap = true;
+					std::fprintf(stderr, "milestone: first frame swapped\n");
+					std::fflush(stderr);
+					SPLog("milestone: first frame swapped");
+				}
 				if (SDL_MUSTLOCK(surface)) {
 					SDL_LockSurface(surface);
 					if (!adjusted) {
@@ -492,6 +503,64 @@ namespace spades {
 			}
 		}
 
+		static void NoteMilestone(const char *msg) {
+			std::fprintf(stderr, "milestone: %s\n", msg);
+			std::fflush(stderr);
+			SPLog("milestone: %s", msg);
+		}
+
+		// Gamescope's Steam session focuses an Xwayland window only when its
+		// STEAM_GAME property matches the app id Steam asked to show
+		// (steamcompmgr.cpp, GAME_PROP and pick_primary_focus_and_override).
+		// SDL 2.32.10 does not set that property. A missing id leaves the
+		// process running and the scanout black.
+		static void TagSteamGameWindow(SDL_Window *window) {
+#if defined(__unix) && !defined(__APPLE__)
+			const char *idText = std::getenv("SteamGameId");
+			if (idText == nullptr || idText[0] == '\0')
+				idText = std::getenv("SteamAppId");
+			if (idText == nullptr || idText[0] == '\0' || std::strcmp(idText, "0") == 0) {
+				NoteMilestone("STEAM_GAME not set (no Steam game id)");
+				return;
+			}
+			char *end = nullptr;
+			unsigned long full = std::strtoul(idText, &end, 10);
+			if (end == idText) {
+				std::fprintf(stderr, "milestone: STEAM_GAME id is not a number (%s)\n", idText);
+				std::fflush(stderr);
+				return;
+			}
+			unsigned long appId = full & 0xfffffffful;
+			SDL_SysWMinfo info;
+			SDL_VERSION(&info.version);
+			if (SDL_GetWindowWMInfo(window, &info) != SDL_TRUE) {
+				std::fprintf(stderr, "milestone: STEAM_GAME window info failed: %s\n",
+				             SDL_GetError());
+				std::fflush(stderr);
+				return;
+			}
+			if (info.subsystem != SDL_SYSWM_X11) {
+				std::fprintf(stderr, "milestone: STEAM_GAME skipped, subsystem %d\n",
+				             (int)info.subsystem);
+				std::fflush(stderr);
+				return;
+			}
+			Atom atom = XInternAtom(info.info.x11.display, "STEAM_GAME", False);
+			if (atom == None) {
+				NoteMilestone("STEAM_GAME atom missing");
+				return;
+			}
+			XChangeProperty(info.info.x11.display, info.info.x11.window, atom, XA_CARDINAL, 32,
+			                PropModeReplace, reinterpret_cast<unsigned char *>(&appId), 1);
+			XFlush(info.info.x11.display);
+			std::fprintf(stderr, "milestone: STEAM_GAME %lu (from %s)\n", appId, idText);
+			std::fflush(stderr);
+			SPLog("milestone: STEAM_GAME %lu", appId);
+#else
+			(void)window;
+#endif
+		}
+
 		void SDLRunner::Run(int width, int height) {
 			SPADES_MARK_FUNCTION();
 			// The hint must be set before text input is activated. It asks SDL not
@@ -501,7 +570,18 @@ namespace spades {
 			SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
 			SPLog("SDL_ENABLE_SCREEN_KEYBOARD=0 (set before text input; Wayland "
 			      "still follows SDL_StartTextInput)");
-			SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
+			NoteMilestone("SDL init");
+			if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
+				std::fprintf(stderr, "milestone: SDL init failed: %s\n", SDL_GetError());
+				std::fflush(stderr);
+				SPLog("milestone: SDL init failed: %s", SDL_GetError());
+			} else {
+				const char *driver = SDL_GetCurrentVideoDriver();
+				std::fprintf(stderr, "milestone: SDL init ok, driver %s\n",
+				             driver != nullptr ? driver : "(none)");
+				std::fflush(stderr);
+				SPLog("milestone: SDL init ok, driver %s", driver != nullptr ? driver : "(none)");
+			}
 			try {
 
 				{
@@ -592,15 +672,24 @@ namespace spades {
 				             (sdlFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0 ? "desktop" : "no");
 				std::fflush(stderr);
 
+				NoteMilestone("creating window");
 				window = SDL_CreateWindow(caption.c_str(), SDL_WINDOWPOS_CENTERED,
 				                          SDL_WINDOWPOS_CENTERED, width, height, sdlFlags);
 
 				if (!window) {
 					std::string msg = SDL_GetError();
-					std::fprintf(stderr, "SDL window create failed: %s\n", msg.c_str());
+					std::fprintf(stderr, "milestone: window create failed: %s\n", msg.c_str());
 					std::fflush(stderr);
 					SPRaise("Failed to create graphics window: %s", msg.c_str());
 				}
+				std::fprintf(stderr, "milestone: window created, driver %s\n",
+				             SDL_GetCurrentVideoDriver() != nullptr ? SDL_GetCurrentVideoDriver()
+				                                                     : "(none)");
+				std::fflush(stderr);
+				SPLog("milestone: window created, driver %s",
+				      SDL_GetCurrentVideoDriver() != nullptr ? SDL_GetCurrentVideoDriver()
+				                                             : "(none)");
+				TagSteamGameWindow(window);
 				SPLog("SDL video driver: %s", SDL_GetCurrentVideoDriver());
 				std::fprintf(stderr, "SDL video driver: %s\n", SDL_GetCurrentVideoDriver());
 				std::fflush(stderr);

@@ -782,7 +782,7 @@ xvfb-run -a -s '-screen 0 1280x720x24' \
 	LD_PRELOAD=/tmp/steam-preload-abort.so \
 	LD_LIBRARY_PATH=/tmp/steam-decoy-libs \
 	SteamAppId=0 \
-	SteamGameId=0 \
+	SteamGameId=4242 \
 	LIBGL_ALWAYS_SOFTWARE=1 \
 	GALLIUM_DRIVER=llvmpipe \
 	OPENSPADES_SKIP_STARTUP=1 \
@@ -840,8 +840,20 @@ if ! grep -F 'SDL_VIDEODRIVER: x11' "$steam_launch_log"; then
 	echo "steam-like launch did not record SDL_VIDEODRIVER=x11." >&2
 	exit 1
 fi
-if ! grep -F 'Game exit code: 124' "$steam_launch_log"; then
-	echo "steam-like launch did not record the game exit code." >&2
+if ! grep -F 'milestone: SDL init ok' "$steam_launch_log"; then
+	echo "steam-like launch did not record SDL init." >&2
+	exit 1
+fi
+if ! grep -F 'milestone: window created' "$steam_launch_log"; then
+	echo "steam-like launch did not record window creation." >&2
+	exit 1
+fi
+if ! grep -F 'milestone: first frame swapped' "$steam_launch_log"; then
+	echo "steam-like launch did not record the first presented frame." >&2
+	exit 1
+fi
+if ! grep -F 'milestone: STEAM_GAME 4242' "$steam_launch_log"; then
+	echo "steam-like launch did not set the Gamescope window id." >&2
 	exit 1
 fi
 if ! grep -F 'Starting main screen' "$steam_log" "$steam_msg"; then

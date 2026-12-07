@@ -372,6 +372,13 @@ namespace spades {
 			}
 			CheckErrorAlways();
 			SDL_GL_SwapWindow(window);
+			static bool notedFirstSwap = false;
+			if (!notedFirstSwap) {
+				notedFirstSwap = true;
+				std::fprintf(stderr, "milestone: first frame swapped\n");
+				std::fflush(stderr);
+				SPLog("milestone: first frame swapped");
+			}
 #if 0
 			Uint32 t = SDL_GetTicks();
 			if(lastFrame == 0) t = lastFrame - 30;

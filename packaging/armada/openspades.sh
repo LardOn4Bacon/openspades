@@ -32,11 +32,14 @@ PREF="${XDG_DATA_HOME:-$HOME/.local/share}/openspades"
 RES="$PREF/Resources"
 mkdir -p "$RES"
 LAUNCH_LOG="$PREF/launcher.log"
+log_stamp() {
+	date -u +%Y-%m-%dT%H:%M:%S.%3NZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ
+}
 log() {
-	printf '%s\n' "$*" | tee -a "$LAUNCH_LOG"
+	printf '%s %s\n' "$(log_stamp)" "$*" | tee -a "$LAUNCH_LOG"
 }
 logerr() {
-	printf '%s\n' "$*" | tee -a "$LAUNCH_LOG" >&2
+	printf '%s %s\n' "$(log_stamp)" "$*" | tee -a "$LAUNCH_LOG" >&2
 }
 {
 	printf '\n--- launcher %s ---\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date)"
@@ -278,6 +281,7 @@ if [ -n "${SDL_VIDEODRIVER:-}" ]; then
 elif [ "$in_gamescope" -eq 1 ] && [ -n "${DISPLAY:-}" ]; then
 	export SDL_VIDEODRIVER=x11
 	log "Gamescope session with DISPLAY. Using x11 (Xwayland)."
+	log "Gamescope focuses an Xwayland window with the STEAM_GAME property, not a Wayland client of its socket."
 elif [ "$wayland_ok" -eq 1 ]; then
 	export SDL_VIDEODRIVER=wayland
 	log "Using the Wayland socket."
@@ -290,6 +294,27 @@ else
 	logerr "An SSH shell does not inherit the session. No plasmashell/kwin environment, no gamescope-environment, and no Wayland socket was found."
 	log "Game exit code: 1"
 	exit 1
+fi
+
+# SDL's x11 driver must not also see Gamescope's Wayland socket. That socket
+# is the session compositor, and a window there is not the Xwayland Gamescope
+# scans out for the running title.
+if [ "${SDL_VIDEODRIVER:-}" = "x11" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+	log "Clearing WAYLAND_DISPLAY ($WAYLAND_DISPLAY) because the video driver is x11"
+	unset WAYLAND_DISPLAY
+fi
+
+x_display=${DISPLAY:-}
+x_display=${x_display#unix:}
+x_display=${x_display#:}
+x_display=${x_display%%.*}
+if [ -n "$x_display" ]; then
+	x_socket="/tmp/.X11-unix/X${x_display}"
+	if [ -S "$x_socket" ]; then
+		log "X socket: $x_socket"
+	else
+		log "X socket missing: $x_socket"
+	fi
 fi
 
 need_paks=0
@@ -355,8 +380,18 @@ log "LD_LIBRARY_PATH: $LD_LIBRARY_PATH"
 if [ -x "$ROOT/tools/rp6-rear-buttons.sh" ]; then
 	"$ROOT/tools/rp6-rear-buttons.sh" check || true
 fi
-log "Starting $ROOT/bin/openspades"
-"$ROOT/bin/openspades" "$@"
-code=$?
+log "milestone: starting game"
+# tee keeps the game's own lines on stdout for CI and copies them into the
+# log. Gaming Mode has no terminal, so this file is the record of how far
+# startup got. pipefail makes the pipeline status the game's status.
+if (set -o pipefail) >/dev/null 2>&1; then
+	set -o pipefail
+	"$ROOT/bin/openspades" "$@" 2>&1 | tee -a "$LAUNCH_LOG"
+	code=$?
+	set +o pipefail
+else
+	"$ROOT/bin/openspades" "$@" 2>&1 | tee -a "$LAUNCH_LOG"
+	code=$?
+fi
 log "Game exit code: $code"
 exit "$code"
